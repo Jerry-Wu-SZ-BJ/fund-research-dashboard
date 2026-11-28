@@ -2,8 +2,8 @@ export const workspaces = Object.freeze({
   all: { label: "基金总览", categories: null },
   "active-equity": { label: "主动权益基金", categories: ["普通股票型基金", "偏股混合型基金", "平衡混合型基金", "灵活配置型基金"] },
   "pure-bond": { label: "纯债基金", categories: ["短期纯债型基金", "中长期纯债型基金"] },
-  "mixed-bond": { label: "混合债基", categories: ["混合债券型一级基金", "混合债券型二级基金"] },
-  convertible: { label: "转债基金", categories: ["可转换债券型基金"] },
+  "mixed-bond": { label: "混合债基", route: "hybrid-bond", categories: ["混合债券型一级基金", "混合债券型二级基金"] },
+  convertible: { label: "转债基金", route: "convertible-bond", categories: ["可转换债券型基金"] },
 });
 
 export const periods = Object.freeze({ "1m": ["近一月", "ret1m"], "3m": ["近三月", "ret3m"], "1y": ["近一年", "ret1y"] });
@@ -15,16 +15,28 @@ export const scales = Object.freeze({
 export const sortKeys = Object.freeze(["name", "category", "return", "volatility", "drawdown", "assets", "navDate"]);
 export const pageSizes = Object.freeze([10, 20, 25, 50, 100]);
 
-const viewAliases = { latest: "portfolio", holdings: "portfolio", change: "changes", "portfolio-change": "changes" };
-const subtypeAliases = { short: "短期纯债型基金", "short-bond": "短期纯债型基金", "mid-long": "中长期纯债型基金", "long-bond": "中长期纯债型基金" };
+const workspaceAliases = { "hybrid-bond": "mixed-bond", "convertible-bond": "convertible" };
+const viewAliases = { complete: "all", latest: "portfolio", holdings: "portfolio", change: "changes", "portfolio-change": "changes" };
+const subtypeAliases = { short: "短期纯债型基金", "short-bond": "短期纯债型基金", "mid-long": "中长期纯债型基金", "long-bond": "中长期纯债型基金",
+  primary: "混合债券型一级基金", secondary: "混合债券型二级基金" };
 const scaleAliases = { "1to10": "1-10", "10to50": "10-50", "50to100": "50-100" };
+export const industryLevels = Object.freeze({ sector: "板块", level1: "一级", level2: "二级", level3: "三级" });
+export const returnColumns = Object.freeze({ "1m": "近1月", "3m": "近3月", "6m": "近6月", "1y": "近1年", Ytd: "今年以来" });
+
+export function workspaceRoute(workspace) {
+  return workspaces[workspace]?.route ?? workspace;
+}
+
+export function workspaceForCategory(category) {
+  return Object.keys(workspaces).find(key => key !== "all" && workspaceContains(key, category)) ?? "all";
+}
 
 export function workspaceContains(workspace, category) {
   return workspace === "all" || Boolean(workspaces[workspace]?.categories?.includes(category));
 }
 
 export function defaultSampleView(workspace) {
-  return workspace === "pure-bond" ? "portfolio" : "performance";
+  return workspace === "pure-bond" ? "portfolio" : "all";
 }
 
 export function matchesAssetScale(key, cny) {
@@ -43,7 +55,8 @@ export function validDate(value) {
 
 export function readWorkspace(search) {
   const params = new URLSearchParams(search);
-  const categoryParameter = params.get("category") || "";
+  const rawCategory = params.get("category") || "";
+  const categoryParameter = Object.hasOwn(workspaceAliases, rawCategory) ? workspaceAliases[rawCategory] : rawCategory;
   const knownWorkspace = Object.hasOwn(workspaces, categoryParameter);
   const workspace = knownWorkspace ? categoryParameter : "all";
   const subtype = params.get("subtype") ?? (knownWorkspace ? "" : categoryParameter);
@@ -63,10 +76,11 @@ export function readWorkspace(search) {
     pool: ["all", "historical", "history"].includes(params.get("pool")) ? "all" : "current",
     period: Object.hasOwn(periods, period) ? period : "1y",
     marketPeriod: ["short", "medium", "long"].includes(legacyPeriod) ? legacyPeriod : "short",
-    sort: sortKeys.includes(sort) ? sort : "return", direction: params.get("dir") === "asc" ? "asc" : "desc",
+    sort: sortKeys.includes(sort) || /^(?:ret|mdd)(?:1m|3m|6m|1y|Ytd)$/.test(sort ?? "") || sort === "industry" ? sort : "return",
+    direction: params.get("dir") === "asc" ? "asc" : "desc",
     view: Object.hasOwn(sampleViews, view) ? view : defaultSampleView(workspace),
     level: params.get("level") === "sector" ? "sector" : "fund",
-    industryView: params.get("industryView") === "level2" ? "level2" : "level1",
+    industryView: Object.hasOwn(industryLevels, params.get("industryView")) ? params.get("industryView") : "level1",
     size: pageSizes.includes(size) ? size : 25, page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     navDate: validDate(navDate) ? navDate : "latest",
     scale: Object.hasOwn(scaleAliases, scale) ? scaleAliases[scale] : Object.hasOwn(scales, scale) ? scale : "",
@@ -77,14 +91,14 @@ export function workspaceParameters(filters, previousSearch = "") {
   const params = new URLSearchParams(previousSearch);
   for (const key of ["sort", "page", "assets"]) params.delete(key);
   const fields = {
-    category: filters.workspace === "all" ? "" : filters.workspace,
+    category: filters.workspace === "all" ? "" : workspaceRoute(filters.workspace),
     subtype: filters.category, q: filters.query,
     basis: filters.basis === "shares" ? "shares" : "", pool: filters.pool === "all" ? "all" : "",
     period: filters.marketPeriod === "short" ? "" : filters.marketPeriod,
     filterPeriod: filters.period === "1y" ? "" : filters.period,
     metric: filters.sort === "return" ? "" : filters.sort, dir: filters.direction === "asc" ? "asc" : "",
-    view: filters.view === defaultSampleView(filters.workspace) ? "" : filters.view,
-    level: filters.level === "sector" ? "sector" : "", industryView: filters.industryView === "level2" ? "level2" : "",
+    view: filters.view === defaultSampleView(filters.workspace) ? "" : filters.view === "all" ? "complete" : filters.view,
+    level: filters.level === "sector" ? "sector" : "", industryView: filters.industryView === "level1" ? "" : filters.industryView,
     perPage: filters.size === 25 ? "" : filters.size, p: filters.page === 1 ? "" : filters.page,
     navDate: filters.navDate === "latest" ? "" : filters.navDate, scale: filters.scale,
   };

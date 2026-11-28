@@ -82,9 +82,18 @@
 .fund-study-empty { grid-column: 1 / -1; }
 .fund-study-time { margin: 0 0 8px; padding: 4px 8px 1px; border-left: 2px solid var(--teal); background: var(--teal-soft); }
 .fund-study-time > div { border-top: 0; padding: 3px 0 5px; }
-.fund-bond-disclosure { grid-column: 1 / -1; }
+.fund-bond-disclosure, .fund-industry-disclosure { grid-column: 1 / -1; }
 .fund-bond-table { min-width: 370px; }
 .fund-bond-table tbody th { background: var(--surface); color: var(--ink); }
+.fund-industry-filter { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); }
+.fund-industry-filter select { min-height: 32px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font: inherit; }
+.fund-industry-scroll { max-height: 36rem; }
+.fund-industry-table { min-width: 350px; }
+.fund-industry-table thead th { position: sticky; top: 0; }
+.fund-industry-table tbody th { color: var(--ink); background: var(--surface); }
+.fund-industry-visual { width: 52%; }
+.fund-industry-track { height: 8px; border-radius: 2px; background: var(--teal-soft); }
+.fund-industry-track span { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
 .fund-disclosure-note { margin-top: 9px; color: var(--muted); font-size: .92rem; }
 .fund-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--muted); font-size: 13px; }
 .fund-status[data-state="error"] { border-color: var(--gold); background: var(--gold-soft); color: var(--gold); }

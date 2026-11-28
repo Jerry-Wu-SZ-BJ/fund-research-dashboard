@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="workbench.css">
+  <link rel="stylesheet" href="overview.css">
   <script type="module" src="dashboard.mjs"></script>
 </head>
 <body class="fund-workbench">
@@ -19,7 +20,7 @@
       <strong>基金研究工作台</strong>
       <span>WEALTH PRODUCT RESEARCH</span>
     </a>
-    <nav aria-label="主导航"><a href="#categories" id="header-category-link">基金分类</a><a href="#samples">基金列表</a></nav>
+    <nav aria-label="主导航"><a href="#fund-categories" id="header-category-link">基金分类</a><a href="#samples">基金列表</a></nav>
     <button type="button" id="menu-toggle" aria-controls="site-sidebar" aria-expanded="false" hidden>目录</button>
   </header>
   <aside class="workbench-navigation" id="site-sidebar" aria-label="研究目录">
@@ -28,8 +29,8 @@
         <a href="?category=all#overview" data-market-category="all" aria-current="page">基金总览</a>
         <a href="?category=active-equity#overview" data-market-category="active-equity">主动权益基金</a>
         <a href="?category=pure-bond#overview" data-market-category="pure-bond">纯债基金</a>
-        <a href="?category=mixed-bond#overview" data-market-category="mixed-bond">混合债基</a>
-        <a href="?category=convertible#overview" data-market-category="convertible">转债基金</a>
+        <a href="?category=hybrid-bond#overview" data-market-category="mixed-bond">混合债基</a>
+        <a href="?category=convertible-bond#overview" data-market-category="convertible">转债基金</a>
       </div>
     </nav>
     <div class="header-search">
@@ -43,10 +44,10 @@
     <main class="content" id="main" tabindex="-1" aria-busy="true">
       <section class="section" id="overview" aria-labelledby="overview-title">
         <div class="overview-heading">
-          <div><h1 id="overview-title">基金总览</h1></div>
+          <div><p class="workspace-eyebrow">财富产品部 / FUND RESEARCH</p><h1 id="overview-title">基金总览</h1></div>
           <p class="overview-asof" id="overview-date">正在读取净值日期</p>
         </div>
-        <div class="workspace-search">
+        <div class="workspace-search" id="fund-categories">
           <label class="visually-hidden" for="market-fund-search">搜索当前基金列表</label>
           <input type="search" id="market-fund-search" placeholder="在当前列表搜索名称、代码或经理" autocomplete="off">
         </div>
@@ -91,7 +92,15 @@
               <button type="button" data-metric-view="portfolio" aria-pressed="false">基金最新披露权重</button>
               <button type="button" data-metric-view="changes" aria-pressed="false">基金较上期变化</button>
             </div></div>
-            <label class="inline-filter">合计规模<select id="fund-assets-range" name="assets" aria-label="筛选合计规模"><option value="">全部规模</option><option value="lt1">1 亿以下</option><option value="1-10">1–10 亿</option><option value="10-50">10–50 亿</option><option value="50-100">50–100 亿</option><option value="gte100">100 亿以上</option><option value="missing">规模缺失</option></select></label>
+            <div class="view-select industry-switch" id="fund-industry-view" hidden><span>行业分布</span>
+              <div class="segments" role="group" aria-label="行业分布层级">
+                <button type="button" data-industry="sector" aria-pressed="false">板块</button>
+                <button type="button" data-industry="level1" aria-pressed="true">一级</button>
+                <button type="button" data-industry="level2" aria-pressed="false">二级</button>
+                <button type="button" data-industry="level3" aria-pressed="false">三级</button>
+              </div>
+            </div>
+            <label class="inline-filter" id="fund-assets-field">合计规模<select id="fund-assets-range" name="assets" aria-label="筛选合计规模"><option value="">全部规模</option><option value="lt1">1 亿以下</option><option value="1-10">1–10 亿</option><option value="10-50">10–50 亿</option><option value="50-100">50–100 亿</option><option value="gte100">100 亿以上</option><option value="missing">规模缺失</option></select></label>
             <details class="toolbar-detail"><summary>收益 / 回撤 / 规模</summary><div>
               <label>收益区间<select id="fund-period" name="period"><option value="1y">近一年</option></select></label>
               <label>排序指标<select id="fund-sort-metric"><option value="return">区间收益</option><option value="drawdown">最大回撤</option><option value="assets">合计规模</option><option value="volatility">年化波动</option><option value="name">基金名称</option><option value="category">基金分类</option><option value="navDate">净值日期</option></select></label>
@@ -118,7 +127,9 @@
             <button class="button" id="comparison-open" type="button" disabled>比较基金</button>
             <button class="button" id="comparison-clear" type="button">清空对比</button>
           </div>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="基金筛选结果，可横向滚动">
+          <p class="table-scroll-note" id="table-scroll-note" hidden>左右滚动查看完整指标 ↔</p>
+          <div class="table-top-scroll" id="table-top-scroll" tabindex="0" role="region" aria-label="表格顶部横向滚动" hidden><div></div></div>
+          <div class="table-scroll" id="fund-table-scroll" tabindex="0" role="region" aria-label="基金筛选结果，可横向滚动">
             <table class="research-table" id="sample-table">
               <caption class="visually-hidden">基金样本与区间收益风险指标</caption>
               <thead><tr>
@@ -144,6 +155,7 @@
         </div>
       </section>
 
+      <section id="overview-notes" hidden></section>
       <section class="section" id="research" aria-labelledby="research-title">
         <div class="section-head"><div><h2 id="research-title">专题研究</h2><p>查看已接入的研究结果、数据日期与适用范围。</p></div></div>
         <nav class="research-outline" id="research-nav" aria-label="专题目录"></nav>

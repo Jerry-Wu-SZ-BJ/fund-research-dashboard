@@ -29,6 +29,15 @@ async function json(url, { cache = "default", signal } = {}) {
     throw error;
   }
   try {
+    if (new URL(url).pathname.endsWith(".json.gz")) {
+      const bytes = await response.arrayBuffer();
+      const magic = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+      if (magic[0] === 0x1f && magic[1] === 0x8b) {
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+        return await new Response(stream).json();
+      }
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
     return await response.json();
   } catch {
     throw new Error("数据响应无法解析为 JSON");
@@ -54,12 +63,11 @@ function validateFunds(rows) {
   if (!Array.isArray(rows) || rows.some(row => typeof row?.code !== "string" || !row.code)) throw new Error("基金样本格式异常");
 }
 
-async function loadMarketContext(manifestUrl, path, signal) {
+async function loadSupplement(manifestUrl, path, signal, validate) {
   if (!path) return null;
   try {
     const context = await json(resourceUrl(manifestUrl, path), { cache: "no-cache", signal });
-    if (!context?.groups || !context?.disclosures) throw new Error("分类市场数据结构不兼容");
-    return context;
+    return validate(context) ? context : null;
   } catch (error) {
     if (signal?.aborted) throw error;
     return null;
@@ -87,7 +95,7 @@ async function requestQuery(apiUrl, endpoint, parameters, signal) {
   }
 }
 
-export async function loadSnapshot(signal) {
+export async function loadSnapshot(signal, { includeTable = true } = {}) {
   if (location.protocol === "file:") throw new Error("请通过本地预览服务或站点地址打开页面");
   const config = await json(new URL("data-config.json", import.meta.url), { cache: "no-store", signal });
   if (config.mode === "query") {
@@ -107,11 +115,13 @@ export async function loadSnapshot(signal) {
   const files = await Promise.all([...requiredFiles.map(async key => {
     const file = await json(resourceUrl(manifestUrl, manifest.files[key]), { signal });
     return [key, file];
-  }), loadMarketContext(manifestUrl, config.marketContext, signal).then(file => ["marketContext", file])]);
-  const { overview, funds, research, status, marketContext } = Object.fromEntries(files);
+  }), loadSupplement(manifestUrl, config.marketContext, signal, file => file?.groups && file?.disclosures).then(file => ["marketContext", file]),
+  loadSupplement(manifestUrl, includeTable ? config.tableContext : null, signal,
+    file => file?.schemaVersion === 1 && file.releaseId === manifest.releaseId && file.metricsByCode).then(file => ["tableContext", file])]);
+  const { overview, funds, research, status, marketContext, tableContext } = Object.fromEntries(files);
   validateSnapshot({ manifest, overview, research, status });
   validateFunds(funds?.rows);
-  return { manifest, manifestUrl, overview, funds, research, status, marketContext, profileCache: new Map() };
+  return { manifest, manifestUrl, overview, funds, research, status, marketContext, tableContext, profileCache: new Map() };
 }
 
 export async function queryFunds(snapshot, parameters, signal) {

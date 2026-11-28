@@ -1,6 +1,9 @@
 import { loadModule, loadSnapshot, queryFunds, queryResearch } from "./data.mjs";
+import { renderClassResearch } from "./class-market.mjs";
+import { enhancedCells, industryWeights, managerNames, workspaceColumns } from "./class-table.mjs";
+import { renderOverviewContext } from "./overview.mjs";
 import { defaultSampleView, fundDetailLink, matchesAssetScale, pageSizes, periods, readWorkspace, sampleViews, scales, sortKeys,
-  validDate, workspaceContains, workspaceParameters, workspaces } from "./workspace.mjs";
+  industryLevels, validDate, workspaceContains, workspaceParameters, workspaces } from "./workspace.mjs";
 
 const byId = id => document.getElementById(id);
 const countFormat = new Intl.NumberFormat("zh-CN");
@@ -112,16 +115,15 @@ function renderOverview() {
   const { manifest, overview } = snapshot;
   const { summary } = overview;
   const workspace = workspaces[filters.workspace];
-  const overviewGroup = snapshot.marketContext?.groups?.[filters.workspace];
+  document.body.dataset.workspace = filters.workspace;
   byId("overview-title").textContent = workspace.label;
-  for (const id of ["market-metrics", "broad-overview"]) {
-    const panel = byId(id);
-    if (panel) panel.hidden = filters.workspace !== "all";
-  }
+  byId("overview-notes").hidden = filters.workspace !== "all";
+  if (filters.workspace === "all") renderOverviewContext(byId("overview-notes"), snapshot, {
+    fundHref: code => fundDetailLink(code, filters, location.search),
+  });
+  for (const id of ["market-metrics", "broad-overview"]) byId(id).hidden = true;
   const reportsDate = summary.assetsReportDate ? `资产净值报告期 ${summary.assetsReportDate}` : "净值日期按份额列示";
-  byId("overview-date").textContent = filters.workspace === "all"
-    ? (summary.navDate ? `个别份额最晚净值日 ${summary.navDate}` : "本版暂未提供净值日期")
-    : (overviewGroup?.asOf ? `市场概览数据截至 ${overviewGroup.asOf}` : "本版暂无该分类的独立市场统计");
+  byId("overview-date").textContent = "查找产品，核对数据，深入研究。";
   const hasMarketDate = Object.hasOwn(summary, "marketNavDate");
   byId("market-metrics").replaceChildren(
     metricCard("基金产品", integer(summary.products), "按产品分组"),
@@ -158,7 +160,7 @@ function contextPanel(title) {
   return panel;
 }
 
-function contextSeries(series) {
+function contextSeries(series, { format = percent } = {}) {
   const chart = node("div", "context-series");
   const entryColors = ["#257786", "#ad6f25", "#6373a9", "#677c3b", "#a15277"];
   const lines = (Array.isArray(series) ? series : []).map(({ name, points }, listIndex) => ({ name, color: entryColors[listIndex % entryColors.length],
@@ -187,7 +189,7 @@ function contextSeries(series) {
   for (let index = 0; index <= 4; index++) {
     const value = low + (high - low) * index / 4;
     graphic.append(element("line", { x1: left, y1: y(value), x2: width - right, y2: y(value), stroke: "currentColor", opacity: .14 }),
-      element("text", { x: left - 9, y: y(value) + 4, "text-anchor": "end", "font-size": 12, fill: "currentColor" }, percent(value)));
+      element("text", { x: left - 9, y: y(value) + 4, "text-anchor": "end", "font-size": 12, fill: "currentColor" }, format(value)));
   }
   for (const index of new Set([0, Math.floor((dates.length - 1) / 3), Math.floor((dates.length - 1) * 2 / 3), dates.length - 1])) {
     graphic.append(element("text", { x: x(dates[index]), y: bottom + 24, "text-anchor": index === 0 ? "start" : index === dates.length - 1 ? "end" : "middle",
@@ -221,7 +223,7 @@ function contextSeries(series) {
     marker.setAttribute("x1", x(current));
     marker.setAttribute("x2", x(current));
     const display = lines.filter(line => !line.filtered).map(line => [line.name, line.points.find(point => point.timestamp === current)?.value]);
-    status.textContent = [new Date(current).toISOString().slice(0, 10), ...display.map(([name, value]) => `${name} ${percent(value)}`)].join(" · ");
+    status.textContent = [new Date(current).toISOString().slice(0, 10), ...display.map(([name, value]) => `${name} ${Number.isFinite(value) ? format(value) : emptyValue}`)].join(" · ");
   }
   graphic.addEventListener("pointermove", event => {
     const bounds = graphic.getBoundingClientRect();
@@ -278,17 +280,37 @@ function renderMarketContext() {
     container.replaceChildren();
     return;
   }
-  const [key] = marketWindows[filters.marketPeriod];
-  const report = group.periods?.[key];
   const header = node("div", "context-header");
   const title = node("div");
-  title.append(node("p", "section-label", "分类市场研究"), node("h2", null, group.title || `${workspaces[filters.workspace].label}市场概览`));
+  const label = workspaces[filters.workspace].label;
+  const researchTitle = !group.title || (filters.workspace === "active-equity" && group.title === label) ? `${label}市场概览` : group.title;
+  title.append(node("p", "section-label", "分类市场研究"), node("h2", null, researchTitle));
   const viewFunds = node("a", "context-list-link", "查看基金列表 ↓");
   viewFunds.href = "#samples";
   viewFunds.addEventListener("click", () => {
     if (location.hash === "#samples") byId("samples")?.scrollIntoView({ block: "start" });
   });
   header.append(title, viewFunds);
+  container.replaceChildren(header);
+  if (filters.workspace !== "pure-bond") {
+    renderClassResearch(container, filters.workspace, group, {
+      node, panel: contextPanel, chart: contextSeries, card: metricCard, table: researchTable, percent,
+    }, target => {
+      const summary = node("section", "class-market-summary");
+      summary.setAttribute("aria-label", "同类基金收益与风险");
+      target.append(summary);
+      renderMarketSummary(summary, group);
+    });
+    return;
+  }
+  const summary = node("div", "class-market-summary");
+  container.append(summary);
+  renderMarketSummary(summary, group);
+}
+
+function renderMarketSummary(container, group) {
+  const [key] = marketWindows[filters.marketPeriod];
+  const report = group.periods?.[key];
   const controls = node("div", "context-periods");
   controls.setAttribute("aria-label", "市场收益观察区间");
   for (const [period, [id, label]] of Object.entries(marketWindows)) {
@@ -300,7 +322,7 @@ function renderMarketContext() {
     button.addEventListener("click", () => {
       filters.marketPeriod = period;
       saveFilters();
-      renderMarketContext();
+      renderMarketSummary(container, group);
       container.querySelector(`[data-overview-period="${period}"]`)?.focus();
     });
     controls.append(button);
@@ -309,7 +331,7 @@ function renderMarketContext() {
   const asOf = report ? `${report.start} 至 ${report.end} · 有效样本 ${integer(report.n)} / ${integer(report.total)} 只`
     : group.asOf ? `截至 ${group.asOf}` : "";
   timeline.append(node("p", "context-asof", asOf), controls);
-  container.replaceChildren(header, timeline);
+  container.replaceChildren(timeline);
   if (!report) {
     container.append(node("p", "empty", "所选观察区间暂无可核验的市场数据。"));
     return;
@@ -414,13 +436,16 @@ function renderCategories() {
   chart.replaceChildren(...rows);
 }
 
-function searchText(row) {
-  return [row.code, row.name, row.product, row.company].filter(Boolean).join(" ").toLocaleLowerCase("zh-CN");
+function searchText(row, source = snapshot) {
+  const extra = source?.tableContext?.metricsByCode?.[row.code];
+  const disclosure = source?.marketContext?.disclosures?.[row.code];
+  const managers = managerNames(extra?.managers ?? disclosure?.managers);
+  return [row.code, row.name, row.product, row.company, ...managers].filter(Boolean).join(" ").toLocaleLowerCase("zh-CN");
 }
 
-function indexPool(rows) {
+function indexPool(rows, source) {
   const grouped = new Map();
-  const shares = rows.map(data => ({ data, search: searchText(data) }));
+  const shares = rows.map(data => ({ data, search: searchText(data, source) }));
   for (const { data, search } of shares) {
     const key = data.product || data.code;
     if (!grouped.has(key)) grouped.set(key, { candidates: [], searches: new Set() });
@@ -435,11 +460,33 @@ function indexPool(rows) {
   return { products, shares };
 }
 
-function makeCatalog(rows) {
+function makeCatalog(rows, source) {
+  const current = indexPool(rows.filter(row => row.active !== false), source);
+  const peers = new Map();
+  for (const { data } of current.products) {
+    if (!data.category || !data.navDate || !Number.isFinite(data.ret1y)) continue;
+    const key = `${data.category}|${data.navDate}`;
+    if (!peers.has(key)) peers.set(key, []);
+    peers.get(key).push(data);
+  }
+  const positions = new Map();
+  for (const cohort of peers.values()) {
+    if (cohort.length < 5) continue;
+    cohort.sort((a, b) => b.ret1y - a.ret1y);
+    cohort.forEach((row, index) => {
+      const place = index && cohort[index - 1].ret1y === row.ret1y ? positions.get(cohort[index - 1].code) : [index + 1, cohort.length];
+      positions.set(row.code, place);
+    });
+  }
   return {
-    current: indexPool(rows.filter(row => row.active !== false)), all: indexPool(rows),
+    current, all: indexPool(rows, source), positions,
     codes: new Map(rows.map(row => [row.code, row])),
   };
+}
+
+function comparableReturnPosition(data) {
+  const place = catalog.positions.get(data.code);
+  return place ? `同类同净值日 ${integer(place[0])} / ${integer(place[1])}` : "";
 }
 
 const filters = readWorkspace(location.search);
@@ -486,6 +533,11 @@ function syncFilters() {
   for (const button of byId("sample-views")?.querySelectorAll("[data-metric-view]") ?? []) {
     button.setAttribute("aria-pressed", String(button.dataset.metricView === filters.view));
   }
+  const industry = byId("fund-industry-view");
+  industry.hidden = filters.workspace === "all" || filters.workspace === "pure-bond" || online;
+  for (const button of industry.querySelectorAll("[data-industry]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.industry === filters.industryView));
+  }
   const range = byId("fund-assets-range");
   if (range) {
     setOptions(range, Object.entries(scales).map(([key, [label]]) => [key, label]));
@@ -506,11 +558,14 @@ function syncFilters() {
   if (byId("fund-group-level")) byId("fund-group-level").value = filters.level;
   const subtypes = byId("fund-subtypes");
   if (subtypes) {
-    subtypes.hidden = filters.workspace !== "pure-bond";
+    subtypes.hidden = !["pure-bond", "mixed-bond"].includes(filters.workspace);
     if (!subtypes.hidden) {
-      const chips = [["", "全部纯债"], ["短期纯债型基金", "短期纯债"], ["中长期纯债型基金", "中长期纯债"]];
+      const chips = filters.workspace === "pure-bond"
+        ? [["", "全部"], ["中长期纯债型基金", "中长期纯债"], ["短期纯债型基金", "短期纯债"]]
+        : [["", "全部"], ["混合债券型一级基金", "一级债基"], ["混合债券型二级基金", "二级债基"]];
       subtypes.replaceChildren(...chips.map(([category, label]) => {
-        const button = node("button", null, label);
+        const n = category && !online ? available.filter(value => value === category).length : null;
+        const button = node("button", null, Number.isFinite(n) ? `${label}（${integer(n)}）` : label);
         button.type = "button";
         button.dataset.subtype = category;
         button.setAttribute("aria-pressed", String(filters.category === category));
@@ -527,10 +582,17 @@ function saveFilters() {
 }
 
 function compareRows(a, b) {
-  const group = filters.level === "sector" ? names.compare(a.data.category ?? "", b.data.category ?? "") : 0;
+  const group = filters.level === "sector" && filters.workspace === "pure-bond" ? names.compare(a.data.category ?? "", b.data.category ?? "") : 0;
   if (group) return group;
   const key = { return: periods[filters.period][1], volatility: "vol1y", drawdown: "mdd1y", assets: "assetsCny" }[filters.sort] || filters.sort;
-  const valueFor = row => key === "assetsCny" ? displayedAssets(row) : row[key];
+  const valueFor = row => {
+    if (key === "assetsCny") return displayedAssets(row);
+    if (key === "industry") {
+      const weights = industryWeights(fundDisclosure(row.code), filters.industryView);
+      return weights?.length ? Math.max(...weights.map(item => item.value)) : null;
+    }
+    return supplementaryMetrics(row)?.[key] ?? row[key];
+  };
   const x = valueFor(a.data);
   const y = valueFor(b.data);
   const missing = value => value === null || value === undefined || value === "";
@@ -560,13 +622,24 @@ function fundDisclosure(code) {
   return source && Object.hasOwn(source, code) ? source[code] : undefined;
 }
 
+function supplementaryMetrics(row) {
+  const extra = snapshot?.tableContext?.metricsByCode[row.code];
+  return extra?.navDate === row.navDate ? extra : null;
+}
+
+function newestAssets(row) {
+  const update = fundDisclosure(row.code);
+  return update?.asOf && Number.isFinite(update.assetsCny) && (!row.assetsReportDate || update.asOf >= row.assetsReportDate)
+    ? [update.assetsCny, update.asOf] : [row.assetsCny, row.assetsReportDate];
+}
+
 function displayedAssets(data) {
   if (filters.view === "changes") return fundDisclosure(data.code)?.change?.assetsCny;
-  if (["all", "portfolio"].includes(filters.view)) return fundDisclosure(data.code)?.assetsCny ?? data.assetsCny;
-  return data.assetsCny;
+  return newestAssets(data)[0];
 }
 
 function tableColumns() {
+  if (filters.workspace !== "pure-bond" && !snapshot?.apiUrl) return workspaceColumns(filters.workspace, filters.view);
   const identity = [["name", "基金 / 代码", "name"], ["category", "基金分类", "category"]];
   const performance = [["return", `${periods[filters.period][0]}收益`, "return"], ["volatility", "近一年波动", "volatility"],
     ["drawdown", "近一年回撤", "drawdown"], ["navDate", "净值日期", "navDate"]];
@@ -579,19 +652,38 @@ function tableColumns() {
 }
 
 function renderSampleHeader() {
-  const headers = tableColumns().map(([key, label, sort]) => {
+  const table = byId("sample-table");
+  const asset = byId("fund-assets-range");
+  const full = filters.view === "all" && filters.workspace !== "pure-bond" && !snapshot?.apiUrl;
+  byId("fund-assets-field").hidden = full;
+  if (!full) byId("fund-assets-field").append(asset);
+  const headers = tableColumns().map(([key, label, sort, secondary]) => {
     const header = node("th", ["return", "volatility", "drawdown", "assets", "leverage", "duration", "leverageChange"].includes(key) ? "numeric" : null);
     header.scope = "col";
     header.dataset.column = key;
-    if (sort) {
-      const button = node("button", null, label);
+    if (secondary) {
+      const controls = node("div", "period-sort");
+      for (const [field, caption] of [[sort, "收益"], [secondary, "回撤"]]) {
+        const button = node("button", null, `${caption} ↕`);
+        button.type = "button";
+        button.dataset.sort = field;
+        button.setAttribute("aria-label", `按${label}${caption}排序`);
+        controls.append(button);
+      }
+      header.append(node("span", null, label), controls);
+    } else if (sort) {
+      if (key === "industry") header.append(node("span", null, label));
+      const button = node("button", key === "industry" ? "column-action" : null, key === "industry" ? "按权重排序" : label);
       button.type = "button";
       button.dataset.sort = sort;
       header.append(button);
     } else header.textContent = label;
+    if (key === "assets" && full) header.append(asset);
     return header;
   });
-  byId("sample-table").querySelector("thead tr").replaceChildren(...headers);
+  table.dataset.view = filters.view;
+  table.dataset.workspace = filters.workspace;
+  table.querySelector("thead tr").replaceChildren(...headers);
 }
 
 function amountWithDate(value, date, className = "numeric") {
@@ -633,23 +725,42 @@ function rowElement({ data }) {
   toggle.dataset.compareCode = data.code;
   toggle.setAttribute("aria-label", `对比 ${data.name || data.code} ${data.code}`);
   const compare = node("td");
-  if (filters.view === "portfolio") {
+  const disclosure = fundDisclosure(data.code);
+  const extra = supplementaryMetrics(data);
+  const currentManagers = managerNames(extra?.managers ?? disclosure?.managers ?? disclosure?.manager ?? data.managerName);
+  const columns = tableColumns();
+  if (!columns.some(([key]) => key === "compare")) {
     const heading = node("div", "fund-holding-identity");
     const identity = node("div", "fund-name-stack");
-    const manager = typeof data.managerName === "string" ? data.managerName : null;
-    const subtitle = [manager, data.code, data.category].filter(Boolean).join(" · ");
+    const subtitle = [data.category, data.code].filter(Boolean).join(" · ");
     identity.append(link, node("small", "fund-code", subtitle));
+    if (filters.workspace === "all" || filters.workspace === "active-equity" || filters.view !== "all") {
+      const fields = node("div", "row-facts");
+      if (currentManagers.length) {
+        const managers = node("small", null, `基金经理 ${currentManagers.join("、")}`);
+        const managerDate = extra?.managerAsOf ?? disclosure?.managerAsOf;
+        if (managerDate) managers.title = `经理名单核对至 ${managerDate}`;
+        fields.append(managers);
+      }
+      if (data.established && filters.workspace === "all") fields.append(node("small", null, `成立时间 ${data.established}`));
+      if (data.company && filters.workspace === "all") fields.append(node("small", null, `基金公司 ${data.company}`));
+      identity.append(fields);
+    }
+    const benchmark = disclosure?.benchmark || data.benchmark;
+    if (benchmark && filters.workspace === "active-equity") {
+      const more = node("details", "row-reference");
+      more.append(node("summary", null, "资料与基准"), node("p", null, benchmark));
+      identity.append(more);
+    }
     heading.append(toggle, identity);
     name.append(heading);
   } else {
     name.append(link, node("small", "fund-code", data.code));
     compare.append(toggle);
   }
-  const disclosure = fundDisclosure(data.code);
   const reportSpan = disclosure?.priorAsOf && disclosure?.asOf ? `${disclosure.priorAsOf} → ${disclosure.asOf}` : null;
   const assetValue = filters.view === "changes" ? signedNumber(displayedAssets(data), assets) : assets(displayedAssets(data));
-  const assetDate = filters.view === "performance" ? data.assetsReportDate
-    : filters.view === "changes" ? reportSpan : disclosure?.asOf ?? data.assetsReportDate;
+  const assetDate = filters.view === "changes" ? reportSpan : newestAssets(data)[1];
   const cells = {
     name, category: dataCell(data.category || "未分类"), return: dataCell(percent(periodReturn), `numeric ${signedClass(periodReturn)}`),
     volatility: dataCell(percent(data.vol1y), "numeric"), drawdown: dataCell(percent(data.mdd1y), "numeric"),
@@ -661,7 +772,12 @@ function rowElement({ data }) {
     leverageChange: amountWithDate(signedNumber(disclosure?.change?.leverage, num => `${decimalFormat.format(num)}倍`), reportSpan),
     reportDates: dataCell(reportSpan || emptyValue, "date-cell"),
   };
-  line.append(...tableColumns().map(([key]) => cells[key]));
+  if (filters.workspace !== "pure-bond" && !snapshot?.apiUrl) {
+    const enhanced = enhancedCells(data, disclosure, extra, filters, { node, dataCell, amountWithDate, weightCell, signedNumber, signedClass,
+      percent, decimal: decimalFormat, position: comparableReturnPosition(data), empty: emptyValue });
+    Object.assign(cells, enhanced.cells);
+  }
+  line.append(...columns.map(([key]) => cells[key]));
   return line;
 }
 
@@ -712,7 +828,7 @@ function renderSamples(debounce = false) {
   const key = filters.query.trim().toLocaleLowerCase("zh-CN");
   const available = pool.filter(({ data, search }) => (!filters.category || data.category === filters.category)
     && (!key || search.includes(key)) && (filters.navDate === "latest" || data.navDate === filters.navDate)
-    && matchesAssetScale(filters.scale, fundDisclosure(data.code)?.assetsCny ?? data.assetsCny));
+    && matchesAssetScale(filters.scale, newestAssets(data)[0]));
   available.sort(compareRows);
   const pages = Math.max(1, Math.ceil(available.length / filters.size));
   filters.page = Math.min(filters.page, pages);
@@ -730,7 +846,7 @@ function displaySamplePage(visible, total, poolTotal, page, size) {
   const columns = tableColumns().length;
   for (const record of visible) {
     const category = record.data.category || "未分类";
-    if (filters.level === "sector" && group !== category) {
+    if (filters.level === "sector" && filters.workspace === "pure-bond" && group !== category) {
       const header = spanCell(category, columns);
       header.className = "fund-group-row";
       rows.push(header);
@@ -739,9 +855,10 @@ function displaySamplePage(visible, total, poolTotal, page, size) {
     rows.push(rowElement(record));
   }
   byId("sample-rows").replaceChildren(...(rows.length ? rows : [spanCell("没有符合条件的基金，调整筛选后再试。", columns)]));
+  syncTableScroll();
   renderComparisonTray();
   const unit = filters.basis === "products" ? "个产品" : "个份额";
-  byId("sample-count").textContent = `符合条件 ${integer(total)} ${unit}，当前样本池 ${integer(poolTotal)} ${unit}。`;
+  byId("sample-count").textContent = `分类总数 ${integer(poolTotal)} ${unit} · 当前结果 ${integer(total)} ${unit}`;
   const preferred = filters.basis === "products" ? "产品业绩使用主份额，无主份额时按代码选取。" : "每行对应一个份额，净资产按所属产品列示。";
   const report = snapshot.overview.summary.assetsReportDate;
   const notes = [preferred];
@@ -764,9 +881,24 @@ function displaySamplePage(visible, total, poolTotal, page, size) {
   saveFilters();
 }
 
+function syncTableScroll() {
+  const top = byId("table-top-scroll");
+  const scroller = byId("fund-table-scroll");
+  top.hidden = scroller.scrollWidth <= scroller.clientWidth + 1;
+  byId("table-scroll-note").hidden = top.hidden;
+  if (!top.hidden) {
+    top.firstElementChild.style.width = `${scroller.scrollWidth}px`;
+    top.scrollLeft = scroller.scrollLeft;
+  }
+}
+
 function setSortHeaders() {
+  const target = filters.sort === "return" && filters.view === "all" && filters.workspace !== "pure-bond" && !snapshot?.apiUrl
+    ? periods[filters.period][1] : filters.sort;
   for (const column of byId("sample-table").querySelectorAll("th[data-column]")) {
-    if (column.dataset.column === filters.sort) column.setAttribute("aria-sort", filters.direction === "asc" ? "ascending" : "descending");
+    const active = [...column.querySelectorAll("[data-sort]")].find(button => button.dataset.sort === target);
+    for (const button of column.querySelectorAll("[data-sort]")) button.classList.toggle("sort-active", button === active);
+    if (active) column.setAttribute("aria-sort", filters.direction === "asc" ? "ascending" : "descending");
     else column.removeAttribute("aria-sort");
   }
   const period = byId("sample-table").querySelector('[data-sort="return"]');
@@ -788,6 +920,7 @@ function requestSamplePage(debounce) {
   const unavailable = [
     ...(!category && (groupCategories?.length ?? 0) > 1 ? ["限量接口按单一基金分类查询，请先选择具体分类。"] : []),
     ...(filters.navDate !== "latest" || filters.scale ? ["当前限量接口仅支持最新份额记录及整段规模。可重置筛选后继续。"] : []),
+    ...(!sortKeys.includes(filters.sort) ? ["当前限量接口仅支持工具栏内的排序指标。"] : []),
   ];
   if (unavailable.length) {
     byId("sample-table").setAttribute("aria-busy", "false");
@@ -1084,7 +1217,7 @@ async function refreshData() {
   try {
     const candidate = await loadSnapshot(controller.signal);
     if (controller !== refreshController) return;
-    const nextCatalog = makeCatalog(candidate.funds?.rows ?? []);
+    const nextCatalog = makeCatalog(candidate.funds?.rows ?? [], candidate);
     if (Boolean(snapshot?.apiUrl) !== Boolean(candidate.apiUrl) || (candidate.apiUrl && priorRelease !== candidate.manifest.releaseId)) selectedFunds.clear();
     cancelSampleRequest();
     sampleQueryCategories = undefined;
@@ -1242,6 +1375,7 @@ function setupEvents() {
     requestAnimationFrame(() => { pendingFrame = false; markCurrentSection(); });
   }, { passive: true });
   window.addEventListener("resize", markCurrentSection);
+  window.addEventListener("resize", syncTableScroll);
   window.addEventListener("hashchange", markCurrentSection);
   window.addEventListener("popstate", () => {
     Object.assign(filters, readWorkspace(location.search));
@@ -1353,6 +1487,13 @@ function setupEvents() {
     syncFilters();
     renderSamples();
   });
+  byId("fund-industry-view").addEventListener("click", event => {
+    const level = event.target.closest("[data-industry]")?.dataset.industry;
+    if (!Object.hasOwn(industryLevels, level)) return;
+    Object.assign(filters, { industryView: level, page: 1 });
+    syncFilters();
+    renderSamples();
+  });
   byId("fund-assets-range")?.addEventListener("change", event => {
     const scale = event.target.value;
     if (!Object.hasOwn(scales, scale)) return;
@@ -1384,13 +1525,19 @@ function setupEvents() {
   });
   byId("sample-table").addEventListener("click", event => {
     const target = event.target.closest("[data-sort]");
-    if (!target || !sortKeys.includes(target.dataset.sort)) return;
+    if (!target) return;
     const key = target.dataset.sort;
     const direction = filters.sort === key ? (filters.direction === "asc" ? "desc" : "asc") : (["name", "category"].includes(key) ? "asc" : "desc");
     Object.assign(filters, { sort: key, direction, page: 1 });
+    byId("fund-sort-direction").value = direction;
+    byId("fund-sort-metric").value = sortKeys.includes(key) ? key : "";
     renderSamples();
     byId("sample-table").querySelector(`[data-sort="${key}"]`)?.focus({ preventScroll: true });
   });
+  const topScroll = byId("table-top-scroll");
+  const tableScroll = byId("fund-table-scroll");
+  topScroll.addEventListener("scroll", () => { if (!topScroll.hidden) tableScroll.scrollLeft = topScroll.scrollLeft; });
+  tableScroll.addEventListener("scroll", () => { if (!topScroll.hidden) topScroll.scrollLeft = tableScroll.scrollLeft; });
   byId("prev-page").addEventListener("click", () => { filters.page--; renderSamples(); });
   byId("next-page").addEventListener("click", () => { filters.page++; renderSamples(); });
   const jump = byId("jump-number");

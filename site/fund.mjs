@@ -9,8 +9,13 @@ const detailFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }
 const percentFormat = new Intl.NumberFormat("zh-CN", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pointChangeFormat = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" });
 const modeNames = { local: "本地研究快照", query: "线上数据版本", approved: "已发布数据版本", demo: "链路演示" };
-const timingLabels = new Set(["报告期", "报告期末", "披露久期报告期", "对比报告期", "实际估计日", "估计日", "模型估计日", "模型日期", "回归区间", "估计区间", "样本估计区间", "计算区间", "财报区间"]);
+const timingLabels = new Set(["报告期", "报告期末", "披露久期报告期", "对比报告期", "持仓报告期", "行业报告期", "实际估计日", "估计日", "模型估计日", "模型日期", "回归区间", "估计区间", "样本估计区间", "计算区间", "财报区间"]);
 const bondTypes = ["国债", "金融债", "企业债等", "可转债", "央票", "资产支持证券", "同业存单", "其他债券", "地方政府债"];
+const allocationMeasures = [
+  ["stockWeight", "股票仓位"], ["hkStockWeight", "港股仓位"], ["bondWeight", "债券仓位"],
+  ["convertibleWeight", "转债仓位"], ["cashWeight", "现金仓位"],
+];
+const industryLevels = [["sector", "板块"], ["level1", "一级行业"], ["level2", "二级行业"], ["level3", "三级行业"]];
 const performanceKeys = [
   ["ret1m", "近一月收益"], ["ret3m", "近三月收益"], ["ret1y", "近一年收益"],
   ["vol1y", "近一年年化波动"], ["mdd1y", "近一年最大回撤"],
@@ -47,12 +52,38 @@ export function fundAssets(row, disclosure) {
   return latest ? { value: disclosure.assetsCny, asOf: disclosure.asOf } : { value: row.assetsCny, asOf: row.assetsReportDate };
 }
 
+export function findDisclosure(snapshot, row) {
+  const disclosures = snapshot.marketContext?.disclosures;
+  if (!disclosures) return null;
+  const direct = Object.hasOwn(disclosures, row.code) ? disclosures[row.code] : null;
+  if (!row.product || row.isPrimary || direct?.asOf || direct?.industryDate || direct?.disclosedDurationDate) return direct;
+  const representative = snapshot.funds?.rows.find(fund => fund.isPrimary && fund.product === row.product);
+  if (!representative || !Object.hasOwn(disclosures, representative.code)) return direct;
+  return { ...disclosures[representative.code], ...direct, representativeCode: representative.code };
+}
+
 function amount(value) {
   return Number.isFinite(value) ? `${assetFormat.format(value / 1e8)} 亿元` : empty;
 }
 
 function detail(value, unit) {
   return Number.isFinite(value) ? `${detailFormat.format(value)}${unit}` : empty;
+}
+
+function percent(value) {
+  return Number.isFinite(value) ? percentFormat.format(value) : empty;
+}
+
+function managersText(managers) {
+  return (Array.isArray(managers) ? managers : []).filter(item => typeof item?.name === "string" && item.name)
+    .map(item => {
+      const start = item.start || item.startDate;
+      return start ? `${item.name}（${start} 起任）` : item.name;
+    }).join("、");
+}
+
+function reportDate(disclosure, key) {
+  return disclosure[`${key}Date`] || (["stockWeight", "hkStockWeight"].includes(key) && disclosure.stockWeightDate) || disclosure.asOf;
 }
 
 function element(tag, className, content) {
@@ -121,6 +152,7 @@ function setMarketNavigation(workspace, context) {
 function renderFund(row, manifest, disclosure) {
   const name = row.name || row.code;
   const assets = fundAssets(row, disclosure);
+  const managers = managersText(disclosure?.managers);
   document.title = `${name} · 基金详情`;
   byId("fund-name").textContent = name;
   const context = byId("fund-context");
@@ -130,20 +162,37 @@ function renderFund(row, manifest, disclosure) {
   setMarketNavigation(fundWorkspace(row.category), [row.code, row.category].filter(Boolean).join(" · "));
   const facts = byId("fund-head-facts");
   definitions(facts, [
-    ["基金管理人", row.company || empty], ["份额最新净值日", row.navDate || empty],
+    [managers ? "基金经理" : "基金管理人", managers || row.company || empty], ["份额最新净值日", row.navDate || empty],
     ["产品净资产", amount(assets.value)], ["净资产报告期", assets.asOf || empty],
   ]);
   facts.hidden = false;
-  definitions(byId("fund-identity"), [
+  const identity = [
     ["份额代码", row.code], ["基金分类", row.category || empty], ["产品类型", row.type || empty],
     ["基金管理人", row.company || empty], ["成立日期", row.established || empty],
     ["份额状态", typeof row.active !== "boolean" ? empty : row.active ? "存续" : "历史目录"],
-    ["资产杠杆", detail(disclosure?.leverage, " 倍")], ["杠杆报告期", Number.isFinite(disclosure?.leverage) ? disclosure.asOf : empty],
-    ["披露反推久期", detail(disclosure?.disclosedDuration, " 年")], ["披露久期报告期", disclosure?.disclosedDurationDate || empty],
-  ]);
+  ];
+  if (managers) identity.push(["基金经理及起任日", managers]);
+  if (disclosure?.managerAsOf) identity.push(["经理资料快照", disclosure.managerAsOf]);
+  if (disclosure?.benchmark || row.benchmark) identity.push(["业绩比较基准", disclosure?.benchmark || row.benchmark]);
+  if (Number.isFinite(disclosure?.leverage)) identity.push(["资产杠杆", detail(disclosure.leverage, " 倍")], ["杠杆报告期", disclosure.asOf]);
+  if (Number.isFinite(disclosure?.disclosedDuration)) {
+    identity.push(["披露反推久期", detail(disclosure.disclosedDuration, " 年")], ["披露久期报告期", disclosure.disclosedDurationDate]);
+  }
+  for (const [key, label] of allocationMeasures) {
+    if (Number.isFinite(disclosure?.[key]) && ["stockWeight", "convertibleWeight"].includes(key)) {
+      const asOf = reportDate(disclosure, key);
+      identity.push([label, [percent(disclosure[key]), asOf].filter(Boolean).join(" · ")]);
+    }
+  }
+  if (Number.isFinite(disclosure?.top10Weight)) {
+    identity.push(["前十大股票权重", [percent(disclosure.top10Weight), disclosure.holdingsDate].filter(Boolean).join(" · ")]);
+  }
+  if (disclosure?.representativeCode) identity.push(["产品披露代表份额", disclosure.representativeCode]);
+  definitions(byId("fund-identity"), identity);
   definitions(byId("fund-dates"), [
     ["份额最新净值日", row.navDate || empty],
     ["净资产报告期", assets.asOf || empty],
+    ...(disclosure?.holdingsDate ? [["完整持仓报告期", disclosure.holdingsDate]] : []),
     [modeNames[manifest.mode] || "数据版本", manifest.releaseId],
   ]);
   renderMetrics(row);
@@ -158,8 +207,8 @@ function studyValue(value) {
   return empty;
 }
 
-function renderStudyCards(target, studies, bondTable, emptyText) {
-  const cards = [];
+function renderStudyCards(target, studies, supplementaryCards, emptyText) {
+  const cards = supplementaryCards.filter(Boolean);
   for (const study of Array.isArray(studies) ? studies : []) {
     if (!Array.isArray(study?.items)) continue;
     const items = study.items.filter(item => typeof item?.label === "string" && item.label).map(item => [item.label, studyValue(item.value)]);
@@ -177,7 +226,6 @@ function renderStudyCards(target, studies, bondTable, emptyText) {
     card.append(fields);
     cards.push(card);
   }
-  if (bondTable) cards.unshift(bondTable);
   target.replaceChildren(...(cards.length ? cards : [element("p", "panel empty fund-study-empty", emptyText)]));
 }
 
@@ -188,7 +236,30 @@ function disclosureStudies(disclosure) {
     items.push({ id: "report-asset-allocation", title: "季度净资产与杠杆", items: [
       { label: "报告期末", value: disclosure.asOf }, { label: "产品净资产", value: amount(disclosure.assetsCny) },
       { label: "资产杠杆（总资产÷净资产）", value: detail(disclosure.leverage, " 倍") },
-      { label: "口径与来源", value: "课题 3 已核 Choice 季度资产配置。" },
+      { label: "来源", value: disclosure.assetSource || "本地核验后的定期报告资产配置" },
+    ] });
+  }
+  const allocations = allocationMeasures.filter(([key]) => Number.isFinite(disclosure[key]));
+  if (allocations.length) {
+    const itemsForPeriod = allocations.map(([key, label]) => {
+      const date = reportDate(disclosure, key);
+      const change = disclosure.change?.[key];
+      const delta = Number.isFinite(change) ? `较上期 ${pointChangeFormat.format(change * 100)} 个百分点` : null;
+      return { label, value: [percent(disclosure[key]), date && date !== disclosure.asOf ? date : null, delta].filter(Boolean).join(" · ") };
+    });
+    items.push({ id: "report-exposure-allocation", title: "定期报告资产配置", items: [
+      ...(disclosure.asOf ? [{ label: "报告期末", value: disclosure.asOf }] : []),
+      ...(disclosure.priorAsOf ? [{ label: "对比报告期", value: disclosure.priorAsOf }] : []),
+      ...itemsForPeriod,
+      { label: "口径", value: "各项金额占该期基金净资产。港股与股票、转债与债券的分类可能重叠。" },
+    ] });
+  }
+  if (Number.isFinite(disclosure.top10Weight)) {
+    items.push({ id: "report-stock-holdings-allocation", title: "完整股票持仓与集中度", items: [
+      { label: "持仓报告期", value: disclosure.holdingsDate },
+      { label: "前十大股票权重", value: percent(disclosure.top10Weight) },
+      { label: "披露股票只数", value: disclosure.holdingsStockCount },
+      { label: "口径", value: "市值最大的十只股票合计市值除以同一报告期基金净资产。" },
     ] });
   }
   if (disclosure.disclosedDurationDate && Number.isFinite(disclosure.disclosedDuration)) {
@@ -203,6 +274,72 @@ function disclosureStudies(disclosure) {
 
 function weightMap(rows) {
   return new Map((Array.isArray(rows) ? rows : []).filter(row => typeof row?.name === "string" && Number.isFinite(row.value)).map(row => [row.name, row.value]));
+}
+
+function industryDisclosureTable(disclosure) {
+  const levels = industryLevels.map(([key, label]) => ({ key, label, weights: weightMap(disclosure?.industryLevels?.[key]) }))
+    .filter(level => level.weights.size);
+  if (!levels.length) return null;
+  const card = element("article", "panel fund-study-card fund-industry-disclosure");
+  const heading = element("h3", null, "股票行业配置");
+  const dateList = element("dl", "fund-meta fund-study-time");
+  const filter = element("label", "fund-industry-filter", "行业层级");
+  const select = element("select");
+  for (const { key, label } of levels) {
+    const option = element("option", null, label);
+    option.value = key;
+    select.append(option);
+  }
+  filter.append(select);
+  const scroller = element("div", "table-scroll fund-industry-scroll");
+  scroller.tabIndex = 0;
+  scroller.setAttribute("aria-label", "股票行业配置，可滚动");
+  scroller.setAttribute("role", "region");
+  const table = element("table", "research-table fund-industry-table");
+  const header = element("thead");
+  const labels = element("tr");
+  for (const title of ["行业", "配置分布", "占基金净资产"]) {
+    const column = element("th", null, title);
+    column.scope = "col";
+    labels.append(column);
+  }
+  header.append(labels);
+  const body = element("tbody");
+  table.append(header, body);
+  scroller.append(table);
+  card.append(heading, dateList, filter, scroller, element("p", "fund-disclosure-note",
+    "权重以报告期基金净资产为分母。图表覆盖已披露且成功映射的股票，水平条相对于本层权重最高的行业。"));
+
+  function paint() {
+    const { key, weights } = levels.find(level => level.key === select.value) || levels[0];
+    const rows = [...weights].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"));
+    const max = Math.max(0, rows[0][1]);
+    const source = disclosure.industryLabel || disclosure.industryScope;
+    const mappedWeight = disclosure.industryMappedWeight?.[key];
+    definitions(dateList, [
+      ["行业报告期", disclosure.industryDates?.[key] || disclosure.industryDate],
+      ...(source ? [["统计范围", source]] : []),
+      ...(Number.isFinite(mappedWeight) ? [["已映射仓位", percent(mappedWeight)]] : []),
+    ]);
+    body.replaceChildren(...rows.map(([name, weight]) => {
+      const row = element("tr");
+      const title = element("th", null, name);
+      title.scope = "row";
+      const visual = element("td", "fund-industry-visual");
+      visual.setAttribute("aria-hidden", "true");
+      const track = element("div", "fund-industry-track");
+      const fill = element("span");
+      fill.style.width = `${max ? Math.max(0, weight) / max * 100 : 0}%`;
+      track.append(fill);
+      visual.append(track);
+      row.append(title, visual, element("td", "numeric", percent(weight)));
+      return row;
+    }));
+  }
+  select.addEventListener("change", paint);
+  select.value = levels.some(level => level.key === "level1") ? "level1" : levels[0].key;
+  paint();
+  return card;
 }
 
 function bondDisclosureTable(disclosure) {
@@ -255,11 +392,13 @@ function studyGroup(study) {
 function renderStudies(studies, disclosure, emptyText) {
   const list = [...disclosureStudies(disclosure), ...(Array.isArray(studies) ? studies : [])];
   const missing = "当前数据版本暂无该份额的对应指标。";
-  renderStudyCards(byId("fund-study-cards"), list, bondDisclosureTable(disclosure), emptyText || missing);
+  renderStudyCards(byId("fund-study-cards"), list, [bondDisclosureTable(disclosure)], emptyText || missing);
   for (const target of document.querySelectorAll("[data-studies]")) {
     const group = target.dataset.studies;
     const coverageMessage = { announcements: "当前数据版本暂无该份额的公告原文或原文链接。", correlation: "当前数据版本暂无该份额的相关性分析结果。" }[group];
-    renderStudyCards(target, list.filter(study => studyGroup(study) === group), group === "bond-structure" ? bondDisclosureTable(disclosure) : null,
+    const supplementaryCards = group === "allocation" ? [industryDisclosureTable(disclosure)]
+      : group === "bond-structure" ? [bondDisclosureTable(disclosure)] : [];
+    renderStudyCards(target, list.filter(study => studyGroup(study) === group), supplementaryCards,
       emptyText || coverageMessage || missing);
   }
 }
@@ -346,7 +485,7 @@ function launch() {
     let disclosure;
     try {
       const signal = AbortSignal.timeout(30000);
-      const snapshot = await loadSnapshot(signal);
+      const snapshot = await loadSnapshot(signal, { includeTable: false });
       const row = await findFund(snapshot, code, signal);
       if (!row) {
         byId("fund-name").textContent = "当前版本未收录该份额";
@@ -357,8 +496,7 @@ function launch() {
         status(`未找到份额 ${code}。可以返回列表搜索基金名称或代码。`, "empty");
         return;
       }
-      const disclosures = snapshot.marketContext?.disclosures;
-      disclosure = disclosures && Object.hasOwn(disclosures, row.code) ? disclosures[row.code] : null;
+      disclosure = findDisclosure(snapshot, row);
       renderFund(row, snapshot.manifest, disclosure);
       shown = true;
       if (!row.profile) {

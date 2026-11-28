@@ -40,6 +40,7 @@
 }
 .fund-workbench [hidden] { display: none !important; }
 .fund-workbench [id]:is(section, article) { scroll-margin-top: 118px; }
+.fund-workbench #fund-categories { scroll-margin-top: 120px; }
 .fund-workbench .workspace { margin-inline-start: 0; }
 .fund-workbench .content { width: 100%; padding: 26px var(--page-gutter) 0; }
 .fund-workbench .section { margin-bottom: 28px; }
@@ -98,8 +99,17 @@
 .header-fund-results small { display: block; color: var(--muted); }
 .fund-workbench .overview-heading { align-items: center; margin-bottom: 12px; padding-bottom: 0; }
 .fund-workbench .overview-heading h1 { color: var(--ink); font: 650 34px/1.24 var(--font-body); letter-spacing: 0; }
+.workspace-eyebrow { margin-bottom: 5px; color: var(--muted); font-size: 13px; letter-spacing: .12em; }
+.fund-workbench:not([data-workspace="pure-bond"]) .overview-heading {
+  align-items: flex-end;
+  margin-bottom: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.fund-workbench[data-workspace="pure-bond"] .workspace-eyebrow { display: none; }
 .fund-workbench .overview-asof { color: var(--muted); font-size: 12px; }
 .workspace-search { width: min(650px, 100%); margin-bottom: 12px; }
+.fund-workbench[data-workspace="all"] #overview { margin-bottom: 22px; }
 .fund-workbench .metric-card { border-radius: 5px; }
 
 .market-context {
@@ -127,7 +137,7 @@
 .context-panel p { color: var(--muted); }
 .context-panel svg { max-width: 100%; height: auto; }
 .context-panel .research-table { min-width: 100%; }
-.market-context > .context-panel { margin-top: 12px; }
+.class-market-summary > .context-panel, .class-research-content > .context-panel { margin-top: 12px; }
 .context-asof, .context-chart-status { color: var(--muted); }
 .context-chart-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-block: 7px; }
 .context-chart-legend button { padding: 2px 0; border: 0; background: transparent; color: var(--ink); font-size: 12px; }
@@ -139,6 +149,19 @@
 .context-lookup-result a { color: var(--teal); }
 .context-note { margin-top: 9px; color: var(--muted); font-size: 12px; }
 .context-table-wrap { overflow-x: auto; }
+.class-research { margin-top: 10px; }
+.class-research > summary { padding: 5px 0; color: var(--ink); cursor: pointer; font-weight: 700; }
+.class-research-content { padding-top: 6px; }
+.class-research-content > .class-market-summary { margin-top: 18px; padding-top: 9px; border-top: 1px solid var(--line); }
+.index-explorer h3 { margin: 3px 0; font-size: 17px; }
+.index-toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.index-date-field { display: grid; gap: 4px; color: var(--muted); }
+.index-date-field input { min-height: 32px; padding-inline: 8px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); color: var(--ink); }
+.index-toolbar .button { min-height: 32px; }
+.index-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.index-interval .context-series svg { display: block; width: min(100%, 1200px); max-height: 310px; }
+.index-interval .context-panel h4 { color: var(--ink); font-size: 15px; }
+.adjustable-market-grid { align-items: stretch; }
 
 .fund-workbench .table-panel { padding: 0; border: 0; background: transparent; box-shadow: none; }
 .fund-workbench .filter-bar {
@@ -168,6 +191,9 @@
 .toolbar-detail > div { position: absolute; z-index: 2; top: calc(100% + 4px); left: 0; display: grid; gap: 7px; width: max-content; min-width: 178px; max-width: calc(100vw - 32px); padding: 9px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); box-shadow: var(--shadow); }
 .toolbar-detail:nth-last-of-type(1) > div { right: 0; left: auto; }
 .fund-workbench .table-summary { align-items: center; justify-content: flex-start; gap: 6px 12px; padding: 8px 2px; font-size: 12px; }
+.table-scroll-note { margin: 10px 0 7px; color: var(--muted); }
+.table-top-scroll { height: 15px; overflow-x: auto; overflow-y: hidden; border-radius: 4px 4px 0 0; background: var(--table-head); scrollbar-color: #928a7e var(--table-head); }
+.table-top-scroll > div { height: 1px; }
 .sample-basis { margin-inline-start: auto; }
 .fund-workbench .table-panel > .table-scroll { border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); }
 .fund-workbench .research-table { font-size: 13px; }
@@ -182,11 +208,46 @@
 #sample-table .fund-cell a:hover { color: var(--teal); text-decoration: underline; }
 #sample-table .fund-code, #sample-table small { color: var(--muted); font-size: 11px; }
 #sample-table .fund-cell input { margin-inline-end: 8px; vertical-align: middle; }
+#sample-table .fund-holding-identity { display: flex; align-items: flex-start; gap: 2px; }
+#sample-table .fund-holding-identity input { flex: 0 0 13px; height: 13px; margin: 4px 6px 0 0; }
+#sample-table .fund-name-stack { min-width: 0; }
+#sample-table[data-view="all"]:not([data-workspace="pure-bond"]) { min-width: 1570px; table-layout: fixed; }
+#sample-table[data-view="all"][data-workspace="all"] { min-width: 1840px; }
+#sample-table[data-view="all"][data-workspace="mixed-bond"], #sample-table[data-view="all"][data-workspace="convertible"] { min-width: 2220px; }
+#sample-table[data-view="all"]:not([data-workspace="pure-bond"]) :is(th,td):first-child { width: 255px; }
+#sample-table[data-view="all"][data-workspace="all"] :is(th,td):first-child { width: 280px; }
+#sample-table[data-view="all"]:not([data-workspace="pure-bond"]) th { height: 62px; }
+#sample-table[data-view="all"]:not([data-workspace="pure-bond"]) td { min-height: 76px; }
+#sample-table[data-view="all"]:not([data-workspace="pure-bond"]) th[data-column="industry"] { width: 230px; }
+#sample-table[data-view="all"] th[data-column="risks"] { width: 300px; }
+#sample-table[data-view="all"] th[data-column="benchmark"] { width: 252px; }
+#sample-table[data-view="all"] #fund-assets-range { display: block; max-width: 108px; margin-top: 4px; padding: 3px 5px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); color: var(--ink); }
+#sample-table .period-sort { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 4px; color: var(--muted); }
+#sample-table .period-sort button { font-size: 10px; }
+#sample-table .period-sort button:not(.sort-active)::after { display: none; }
+#sample-table .column-action { display: block; margin-top: 3px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; font-size: 11px; }
+#sample-table .row-facts { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 5px; }
+#sample-table .row-reference { margin-top: 4px; color: var(--muted); font-size: 11px; }
+#sample-table .row-reference summary { cursor: pointer; }
+#sample-table .row-reference p { overflow-wrap: anywhere; margin-top: 4px; }
+#sample-table .benchmark-cell { overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+#sample-table .category-cell-link { color: var(--ink); font-weight: 650; }
+#sample-table .locate-category { display: inline-block; padding: 4px; font-size: 11px; }
+#sample-table .row-indicator {
+  display: inline-grid;
+  margin: 2px;
+  padding: 5px 7px;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  vertical-align: top;
+}
+#sample-table .row-indicator span { color: var(--muted); font-size: 11px; }
 #sample-table .fund-group-row td { padding-block: 5px; background: var(--table-head); color: var(--muted); font-size: 12px; }
 .holding-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; max-width: 16em; white-space: nowrap; }
 .holding-line strong { font-variant-numeric: tabular-nums; font-weight: 650; }
 .market-context .metric-card { box-shadow: none; }
 .fund-workbench .table-footer { gap: 8px; padding: 8px 2px; border: 0; font-size: 12px; }
+.fund-workbench .table-footer { position: sticky; z-index: 6; bottom: 0; background: var(--surface); padding: 8px 10px; box-shadow: 0 -2px 5px rgb(50 40 25 / 4%); }
 .fund-workbench .table-footer label { display: flex; align-items: center; gap: 5px; }
 .fund-workbench .table-footer :is(select,input) { min-height: 28px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); color: var(--ink); }
 .fund-workbench .pagination { gap: 6px; margin-inline-start: auto; }
@@ -212,6 +273,7 @@
   .market-context { padding: 12px; }
   .context-grid { grid-template-columns: minmax(0, 1fr); }
   .context-metrics { gap: 4px; }
+  .index-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .context-metrics > * { padding: 6px; }
   .context-metrics strong { font-size: 16px; }
   .sample-basis { margin-inline-start: 0; }
