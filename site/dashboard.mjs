@@ -1371,15 +1371,17 @@ function setupEvents() {
     event.preventDefault();
     const workspace = target.dataset.marketCategory;
     if (workspace === filters.workspace) return;
+    const atList = location.hash === "#samples";
     carriedMarketQuery = "";
-    Object.assign(filters, { workspace, category: "", query: "", view: defaultSampleView(workspace), page: 1,
+    Object.assign(filters, { workspace, category: "", query: "", view: atList ? filters.view : defaultSampleView(workspace), page: 1,
       sort: "default", weightName: "", direction: "desc", hiddenColumns: [] });
     showAllCategories = false;
     if (!snapshot) { saveFilters(); return; }
     renderOverview();
     syncFilters();
     renderSamples();
-    window.location.hash = "overview";
+    if (atList) byId("samples").scrollIntoView({block: "start"});
+    else window.location.hash = "overview";
   });
   byId("category-view").addEventListener("click", event => {
     const target = event.target.closest("[data-basis]");
