@@ -161,9 +161,9 @@ function renderConvertibleMarket(parent, market, ui) {
   parent.append(panels);
   const trading = panel("样本成交是否集中");
   const tradingCards = node("div", "context-metrics");
-  const billion = value => Number.isFinite(value) ? `${decimal.format(value / 1e8)} 亿元` : "—";
-  tradingCards.append(card("当日成交额", billion(latest.turnover), market.asOf),
-    card("剩余规模", billion(latest.balance), market.asOf),
+  const amountInHundredMillion = value => Number.isFinite(value) ? `${decimal.format(value)} 亿元` : "—";
+  tradingCards.append(card("当日成交额", amountInHundredMillion(latest.turnover), market.asOf),
+    card("剩余规模", amountInHundredMillion(latest.balance), market.asOf),
     card("成交额前十集中度", percent(latest.top10Share ?? latest.top10Concentration), "前十券成交额 ÷ 样本成交总额"));
   trading.append(tradingCards, node("p", "context-note", market.scope));
   const linked = panel("转债与股市的联动");
