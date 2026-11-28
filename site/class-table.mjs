@@ -1,6 +1,6 @@
 import { returnColumns, workspaceForCategory, workspaceRoute, workspaces } from "./workspace.mjs";
 
-export function workspaceColumns(workspace, view) {
+export function workspaceColumns(workspace, view, listPeriod = "short") {
   const name = ["name", "基金 / 经理", "name"];
   const size = ["assets", "合计规模", "assets"];
   const equity = workspace === "active-equity";
@@ -11,14 +11,15 @@ export function workspaceColumns(workspace, view) {
     : [name, size, ["allocations", "股票 / 转债"], ["industry", "主要行业"], ["concentration", "前十大 / 杠杆"], ["durationHoldings", "久期 / 持仓日期"]];
   if (view === "changes") return [name, ["assets", "规模变化", "assets"], ["allocationChanges", "仓位变化"],
     ["industryChanges", "行业变化"], ["holdingChanges", "完整持仓名单变化"]];
-  const returns = Object.entries(returnColumns).map(([key, label]) => [`ret${key}`, label, `ret${key}`, `mdd${key}`]);
-  const [recent, quarter, half, year, ytd] = returns;
+  const metric = key => [`ret${key}`, returnColumns[key], `ret${key}`, `mdd${key}`];
+  const returns = (listPeriod === "long" ? ["1y", "3y", "5y"] : ["1m", "3m", "6m", "1y"]).map(metric);
+  const ytd = metric("Ytd");
   const benchmark = ["benchmark", "业绩比较基准"];
-  if (workspace === "all") return [["name", "基金概况", "name"], size, ...returns, ["category", "基金分类", "category"],
+  if (workspace === "all") return [["name", "基金概况", "name"], size, ...returns, ytd, ["category", "基金分类", "category"],
     ["risks", "分类核心指标"], benchmark, ["navDate", "净值日期", "navDate"]];
-  if (equity) return [name, ["industry", "行业权重", "industry"], size, recent, quarter, half, year,
-    ["tenure", "现任经理任期"], ytd, ["currentRisk", "当前回撤 / 同类位置"], ["stock", "股票仓位"]];
-  const profile = [["name", "基金名称", "name"], ["manager", "基金经理"], ["established", "成立时间"], size, benchmark, ...returns];
+  if (equity) return [name, ["industry", "行业权重", "industry"], size, ...returns,
+    ["tenure", "现任经理任期", "tenureReturn", "tenureDrawdown"], ytd, ["currentRisk", "当前回撤"], ["stock", "股票仓位"]];
+  const profile = [["name", "基金名称", "name"], ["manager", "基金经理"], ["established", "成立时间"], size, benchmark, ...returns, ytd];
   const sectors = [["industrySector", "板块权重"], ["industry", "行业权重", "industry"]];
   if (workspace === "mixed-bond") return [...profile, ["leverage", "杠杆"], ["duration", "久期"], ["weights", "券种结构"],
     ["stock", "股票仓位"], ["convertible", "转债仓位"], ...sectors];
@@ -33,6 +34,50 @@ export function managerNames(items) {
   if (!Array.isArray(items)) return typeof items === "string" ? [items] : [];
   return items.flatMap(manager => typeof manager === "string" ? [manager]
     : manager?.name ? [[manager.name, manager.startDate ?? manager.start].filter(Boolean).join(" ")] : []);
+}
+
+function industryComposition(ui, weights, date, level, selected) {
+  const {node, dataCell, empty} = ui;
+  const source = (weights || []).filter(item => item?.name && Number.isFinite(item.value) && item.value > 0)
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "zh-CN"));
+  const cell = node("td", "industry-composition-cell");
+  if (selected) cell.append(node("small", "industry-selected-weight", `所选权重 · ${selected} ${weights === null ? "未披露"
+    : `${((source.find(row => row.name === selected)?.value || 0) * 100).toFixed(1)}%`}`));
+  if (!source.length) {
+    if (!selected) return dataCell(empty);
+    return cell;
+  }
+  const labels = {sector: "板块", level1: "中信一级", level2: "中信二级", level3: "中信三级"};
+  const percent = n => `${(n * 100).toFixed(1)}%`;
+  const colors = {电子: "#5e7988", 通信: "#a26c55", 基础化工: "#8b8d61", "电力设备及新能源": "#b49c61", 机械: "#a87c7c"};
+  const fallback = ["#6b8192", "#9f775d", "#838762", "#a07e86", "#b59d65", "#5d857f", "#838296"];
+  const color = name => colors[name] || fallback[[...name].reduce((sum, char) => sum + char.codePointAt(0), 0) % fallback.length];
+  const total = source.reduce((sum, row) => sum + row.value, 0);
+  const top = source.slice(0, 3);
+  const majorTotal = top.reduce((sum, row) => sum + row.value, 0);
+  const bar = node("div", "industry-bar");
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", `${labels[level]}分布，占净值，合计${percent(total)}`);
+  for (const item of [...top, ...(total > majorTotal + 1e-10 ? [{name: "其他行业", value: total - majorTotal}] : [])]) {
+    const segment = node("span");
+    segment.style.flexBasis = `${item.value / Math.max(1, total) * 100}%`;
+    segment.style.backgroundColor = item.name === "其他行业" ? "#a9a49b" : color(item.name);
+    segment.title = `${item.name}，占净值${percent(item.value)}`;
+    bar.append(segment);
+  }
+  const legend = node("div", "industry-bar-legend");
+  const labelItem = item => {
+    const label = node("span", null, `${item.name} ${percent(item.value)}`);
+    label.style.setProperty("--industry-color", color(item.name));
+    return label;
+  };
+  legend.append(...top.map(labelItem));
+  const details = node("details", "industry-bar-details");
+  details.append(node("summary", null, `全部 ${source.length} 项 · 合计 ${percent(total)}`));
+  const all = node("div", "industry-bar-legend");
+  all.append(...source.map(labelItem)); details.append(all);
+  cell.append(bar, legend, details, node("small", "fund-code", [date, labels[level], "占净值"].filter(Boolean).join(" · ")));
+  return cell;
 }
 
 export function enhancedCells(row, disclosure, extra, filters, ui) {
@@ -101,8 +146,8 @@ export function enhancedCells(row, disclosure, extra, filters, ui) {
       manager: dataCell(managers.join("、") || empty), established: dataCell(row.established || empty, "date-cell"),
       benchmark: dataCell(benchmark || empty, "benchmark-cell"), stock: amountWithDate(stock, stockDate),
       convertible: amountWithDate(convertible, convertibleDate),
-      industry: weightCell(industry, disclosure?.industryDates?.[industryView] ?? disclosure?.industryDate ?? holdingDate),
-      industrySector: weightCell(industryWeights(disclosure, "sector"), disclosure?.industryDates?.sector ?? disclosure?.industryDate ?? holdingDate),
+      industry: industryComposition(ui, industry, disclosure?.industryDates?.[industryView] ?? disclosure?.industryDate ?? holdingDate, industryView, filters.weightName),
+      industrySector: industryComposition(ui, industryWeights(disclosure, "sector"), disclosure?.industryDates?.sector ?? disclosure?.industryDate ?? holdingDate, "sector", ""),
       top10: amountWithDate(percent(disclosure?.top10Weight), disclosure?.top10Date ?? holdingDate),
       holdingsDate: dataCell(holdingDate || empty, "date-cell"),
       allocations: combined(["股票", stock, stockDate], ["转债", convertible, convertibleDate]),

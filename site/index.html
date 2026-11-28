@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="workbench.css">
   <link rel="stylesheet" href="overview.css">
+  <link rel="stylesheet" href="pure-market.css">
+  <link rel="stylesheet" href="class-market.css">
   <script type="module" src="dashboard.mjs"></script>
 </head>
 <body class="fund-workbench">
@@ -36,6 +38,7 @@
     <div class="header-search">
       <label class="visually-hidden" for="header-fund-search">全站搜索基金，含历史基金</label>
       <input id="header-fund-search" type="search" placeholder="全站搜索 · 含历史基金" autocomplete="off" aria-controls="header-fund-results">
+      <button type="button" id="clear-header-search" aria-label="清空搜索关键词">×</button>
       <div id="header-fund-results" class="header-fund-results" hidden></div>
     </div>
   </aside>
@@ -101,23 +104,38 @@
               </div>
             </div>
             <label class="inline-filter" id="fund-assets-field">合计规模<select id="fund-assets-range" name="assets" aria-label="筛选合计规模"><option value="">全部规模</option><option value="lt1">1 亿以下</option><option value="1-10">1–10 亿</option><option value="10-50">10–50 亿</option><option value="50-100">50–100 亿</option><option value="gte100">100 亿以上</option><option value="missing">规模缺失</option></select></label>
-            <details class="toolbar-detail"><summary>收益 / 回撤 / 规模</summary><div>
+            <details class="toolbar-detail joint-filter"><summary>收益 / 回撤 / 规模</summary><div>
               <label>收益区间<select id="fund-period" name="period"><option value="1y">近一年</option></select></label>
-              <label>排序指标<select id="fund-sort-metric"><option value="return">区间收益</option><option value="drawdown">最大回撤</option><option value="assets">合计规模</option><option value="volatility">年化波动</option><option value="name">基金名称</option><option value="category">基金分类</option><option value="navDate">净值日期</option></select></label>
+              <label>最低收益（%）<input id="fund-min-return" type="number" step="0.01" placeholder="不限"></label>
+              <label>最大允许回撤（%）<input id="fund-max-drawdown" type="number" step="0.01" min="0" placeholder="不限"></label>
+              <label>排序指标<select id="fund-sort-metric"><option value="default">默认顺序</option><option value="return">区间收益</option><option value="drawdown">最大回撤</option><option value="assets">合计规模</option><option value="volatility">年化波动</option><option value="name">基金名称</option><option value="category">基金分类</option><option value="navDate">净值日期</option></select></label>
               <label>排序方向<select id="fund-sort-direction"><option value="desc">由高到低</option><option value="asc">由低到高</option></select></label>
             </div></details>
             <label class="inline-filter">净值截止日<input id="fund-nav-date" type="date" aria-label="净值截止日"></label>
-            <details class="toolbar-detail"><summary>更多筛选</summary><div>
+            <details class="toolbar-detail" id="more-filters"><summary>更多筛选</summary><div>
               <label>基金名称或代码<input id="fund-search" name="q" type="search" placeholder="输入基金名称或代码" autocomplete="off"></label>
               <label>样本范围<select id="fund-pool" name="pool"><option value="current">存续基金</option><option value="all">全部含历史</option></select></label>
               <label>基金分类<select id="fund-category" name="type"><option value="">全部分类</option></select></label>
+              <label>成立年限<select id="fund-age"><option value="">不限</option><option value="1">满1年</option><option value="3">满3年</option><option value="5">满5年</option></select></label>
+              <label>数据范围<select id="fund-data-range"><option value="">不限</option><option value="summary">有可用摘要</option><option value="holdings">完整持仓与配置同期</option></select></label>
+              <div class="industry-filter-fields" id="industry-filter-fields" hidden>
+                <label>板块权重<span><select id="sector-sort-name" aria-label="选择板块，按权重排序"></select><button class="weight-direction" id="sector-sort-direction" type="button" aria-label="切换板块权重排序方向" disabled>↕</button></span></label>
+                <label>行业权重<span>
+                  <select id="industry-sort-level" aria-label="选择行业层级"><option value="level1">中信一级</option><option value="level2">中信二级</option><option value="level3">中信三级</option></select>
+                  <select id="industry-sort-name" aria-label="选择行业，按权重排序"></select><button class="weight-direction" id="industry-sort-direction" type="button" aria-label="切换行业权重排序方向" disabled>↕</button>
+                </span></label>
+              </div>
             </div></details>
             <span class="filter-spacer"></span>
-            <details class="toolbar-detail"><summary>指标设置</summary><div>
+            <details class="toolbar-detail" id="column-settings"><summary>指标设置</summary><div>
               <div class="segments" id="sample-view" role="group" aria-label="基金筛选口径"><button type="button" data-basis="products" aria-pressed="true">基金产品</button><button type="button" data-basis="shares" aria-pressed="false">基金份额</button></div>
+              <div class="settings-periods"><span>收益区间</span><div id="fund-column-periods" class="segments" role="group" aria-label="列表收益期限"><button type="button" data-column-period="short">近1年内</button><button type="button" data-column-period="long">近1–5年</button></div></div>
+              <div><span>显示指标</span><div id="fund-column-choices" class="fund-column-choices"></div></div>
               <label>列表层级<select id="fund-group-level"><option value="fund">全部基金</option><option value="sector">按子类分组</option></select></label>
+              <button id="fund-reset-columns" type="button" class="button">恢复默认显示</button>
             </div></details>
-            <button class="button reset-button" id="reset-filter" type="button">↻ 重置筛选</button>
+            <button class="button reset-button" id="reset-filter" type="button">↺ 重置筛选</button>
+            <details class="toolbar-detail sort-help"><summary aria-label="排序规则" title="排序规则">ⓘ</summary><div><strong>排序规则</strong><p id="list-sort-state"></p><p>连续点击同一排序项，依次切换降序、升序、默认顺序。缺失值始终置后。</p></div></details>
           </form>
           <div class="table-summary"><p id="sample-count" aria-live="polite">正在读取样本。</p><div id="fund-subtypes" class="segments" aria-label="基金子类切换" hidden></div><p id="sample-basis" class="sample-basis"></p></div>
           <div class="sample-query-error" id="sample-query-error" hidden><p role="status" id="sample-query-message"></p><button class="button" id="sample-query-retry" type="button">重试查询</button><a class="text-link" id="sample-query-update" href="#updates" hidden>前往数据更新</a></div>

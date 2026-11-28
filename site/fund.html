@@ -19,7 +19,10 @@
         <strong>基金研究工作台</strong>
         <span>WEALTH PRODUCT RESEARCH</span>
       </a>
-      <a class="button" id="back-to-list" href="./index.html#samples">返回基金列表</a>
+      <nav class="fund-header-links" aria-label="主导航">
+        <a href="./index.html#fund-categories">基金分类</a>
+        <a id="header-fund-list" href="./index.html#samples">基金列表</a>
+      </nav>
     </div>
     <div class="fund-market-band"><div class="fund-market-inner">
       <nav id="fund-market-nav" aria-label="基金分类">
@@ -35,10 +38,12 @@
     </div></div>
   </header>
   <main class="fund-content" id="fund-main" tabindex="-1">
+    <a class="fund-back-link" id="back-to-list" href="./index.html#samples">← 返回基金列表</a>
     <section class="fund-heading" aria-labelledby="fund-name">
       <div>
         <p class="fund-subline" id="fund-context" hidden></p>
         <h1 id="fund-name">正在加载基金</h1>
+        <p class="fund-hero-description" id="fund-hero-description"></p>
       </div>
       <dl class="fund-head-facts" id="fund-head-facts" hidden></dl>
     </section>
@@ -47,45 +52,32 @@
       <button class="button" id="fund-retry" type="button" hidden>重新读取</button>
     </div>
     <div id="fund-data" hidden>
+      <div class="metric-grid fund-metric-grid" id="fund-metrics" aria-label="基金代表指标"></div>
       <div class="fund-nav" role="tablist" aria-label="基金详情视图">
-        <button type="button" role="tab" id="tab-overview" aria-controls="fund-overview" aria-selected="true">研究概览</button>
-        <button type="button" role="tab" id="tab-performance" aria-controls="fund-performance" aria-selected="false" tabindex="-1">业绩表现</button>
-        <button type="button" role="tab" id="tab-allocation" aria-controls="fund-allocation" aria-selected="false" tabindex="-1">资产配置</button>
-        <button type="button" role="tab" id="tab-bond-structure" aria-controls="fund-bond-structure" aria-selected="false" tabindex="-1">券种结构</button>
-        <button type="button" role="tab" id="tab-correlation" aria-controls="fund-correlation" aria-selected="false" tabindex="-1">相关性分析</button>
-        <button type="button" role="tab" id="tab-attribution" aria-controls="fund-attribution" aria-selected="false" tabindex="-1">业绩归因</button>
-        <button type="button" role="tab" id="tab-announcements" aria-controls="fund-announcements" aria-selected="false" tabindex="-1">公告原文</button>
       </div>
-      <section class="fund-section" id="fund-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
-        <p class="fund-overview-note">收益与风险以本份额最后一条净值为区间终点。</p>
-        <dl class="fund-date-strip" id="fund-dates" aria-label="数据日期与版本"></dl>
-        <div class="metric-grid fund-metric-grid" id="fund-metrics" aria-label="区间收益与风险"></div>
-        <div class="fund-detail-grid" id="fund-overview-chart">
+      <section class="fund-section fund-subpanel" id="fund-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="0" hidden>
+        <div class="fund-performance-shell">
+          <div class="fund-section-intro"><h2>业绩、超额与回撤</h2><p>先看净值表现，再核对分期限收益、回撤与经理任期。</p></div>
           <section class="panel fund-chart-panel" id="fund-nav-chart" aria-labelledby="fund-nav-chart-title">
-            <div class="section-head"><div><h2 id="fund-nav-chart-title">净值与回撤</h2></div></div>
+            <div class="section-head"><div><h3 id="fund-nav-chart-title">归一化净值与区间回撤</h3></div></div>
             <div id="fund-curve"><p class="empty">正在读取净值历史。</p></div>
           </section>
-          <article class="panel fund-meta-panel" aria-labelledby="fund-meta-title">
-            <h2 id="fund-meta-title">基金摘要</h2>
-            <dl class="fund-meta" id="fund-identity"></dl>
-          </article>
+          <div id="fund-performance-research"></div>
         </div>
-        <section class="fund-studies" id="fund-studies" aria-labelledby="fund-studies-title">
-          <div class="section-head"><div><h2 id="fund-studies-title">研究指标</h2><p>各模块分别列示报告期、模型估计日或归因区间。</p></div></div>
-          <div class="fund-study-grid" id="fund-study-cards"><p class="panel empty fund-study-empty">正在读取研究指标。</p></div>
-        </section>
-      </section>
-      <section class="fund-section fund-subpanel" id="fund-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="0" hidden>
-        <h2>业绩表现</h2>
-        <p class="fund-overview-note">区间收益和风险指标以该份额最后可得净值为终点。图表保留各周最后可得净值。</p>
-        <div class="metric-grid fund-metric-grid" id="fund-performance-metrics" aria-label="区间收益与风险"></div>
-        <div id="fund-performance-chart"></div>
       </section>
       <section class="fund-section fund-subpanel" id="fund-allocation" role="tabpanel" aria-labelledby="tab-allocation" tabindex="0" hidden><h2>资产配置</h2><div class="fund-study-grid" data-studies="allocation"></div></section>
       <section class="fund-section fund-subpanel" id="fund-bond-structure" role="tabpanel" aria-labelledby="tab-bond-structure" tabindex="0" hidden><h2>券种结构</h2><div class="fund-study-grid" data-studies="bond-structure"></div></section>
       <section class="fund-section fund-subpanel" id="fund-correlation" role="tabpanel" aria-labelledby="tab-correlation" tabindex="0" hidden><h2>相关性分析</h2><div class="fund-study-grid" data-studies="correlation"></div></section>
       <section class="fund-section fund-subpanel" id="fund-attribution" role="tabpanel" aria-labelledby="tab-attribution" tabindex="0" hidden><h2>业绩归因</h2><div class="fund-study-grid" data-studies="attribution"></div></section>
       <section class="fund-section fund-subpanel" id="fund-announcements" role="tabpanel" aria-labelledby="tab-announcements" tabindex="0" hidden><h2>公告原文</h2><div class="fund-study-grid" data-studies="announcements"></div></section>
+      <section class="fund-reference-notes" id="fund-overview" aria-labelledby="fund-notes-title">
+        <details>
+          <summary id="fund-notes-title">数据口径</summary>
+          <dl class="fund-date-strip" id="fund-dates" aria-label="数据日期与版本"></dl>
+          <dl class="fund-meta" id="fund-identity"></dl>
+          <p>本页净值随份额更新。产品规模、资产配置、持仓和久期分别使用页面所列的实际披露或模型日期。</p>
+        </details>
+      </section>
     </div>
     <footer class="site-footer fund-footer">基金详情随发布的数据版本更新。</footer>
   </main>

@@ -1,7 +1,6 @@
 import { workspaces, workspaceContains } from "./workspace.mjs";
 
 const count = new Intl.NumberFormat("zh-CN");
-const amount = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 const exampleCategories = Object.entries(workspaces).filter(([key]) => key !== "all");
 
 function element(tag, text, className) {
@@ -64,16 +63,6 @@ function coverageExamples(snapshot, actions) {
   });
 }
 
-function coverageCategories(snapshot) {
-  const breakdown = element("details", undefined, "overview-note-categories");
-  const categories = snapshot.overview?.categories ?? [];
-  breakdown.append(element("summary", `查看 ${formatCount(categories.length)} 个叶分类与覆盖`));
-  const values = categories.map(row => [row.name, formatCount(row.products), formatCount(row.shares),
-    formatCount(row.navShares), Number.isFinite(row.assetsCny) ? amount.format(row.assetsCny / 1e8) : "—"]);
-  breakdown.append(table(["类型", "基金产品", "存续份额", "有净值份额", "净资产（亿元）"], values, "基金市场分类覆盖"));
-  return breakdown;
-}
-
 export function renderOverviewContext(container, snapshot, actions = {}) {
   if (!container || !snapshot?.overview) return;
   const open = container.querySelector(".overview-notes")?.open ?? false;
@@ -89,8 +78,9 @@ export function renderOverviewContext(container, snapshot, actions = {}) {
     const rows = coverageExamples(snapshot, actions);
     details.append(table(["类型", "代表基金", "代码", "净值截至", "配置报告期", "披露久期报告期"], rows, "代表基金数据日期"));
   }
-  details.append(element("p", "默认按基金产品合并份额，净值与区间收益使用代表份额。选择基金份额后可查各份额自身的业绩。净值、配置与久期各自显示数据日期，缺失以“—”表示。"));
-  details.append(coverageCategories(snapshot));
+  details.append(element("p", "净值、资产配置、季度前十大和完整持仓各用可得日期。报告期记录持仓所属季度，公告日决定这些持仓何时可供市场查阅。"));
+  details.append(element("p", "默认按基金产品合并份额。切换到基金份额后可查各份额自身的净值、收益与回撤。缺失值显示为“—”。"));
+  details.append(element("p", "当前和历史目录采用同一存续资格标志。已披露画像按相应报告期展示，权益行业配置估计另列模型日期。"));
   const links = element("p", undefined, "overview-note-links");
   const updates = element("a", "查看数据版本与覆盖");
   updates.href = "#updates";

@@ -1,14 +1,13 @@
 .fund-workbench .overview-notes {
-  padding: 11px 16px 12px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
+  padding: 11px 0 12px;
+  border-block: 1px solid var(--line);
+  background: transparent;
   color: var(--muted);
 }
 
 .overview-notes summary {
-  color: var(--ink);
-  font-weight: 650;
+  color: var(--muted);
+  font-weight: 550;
   cursor: pointer;
 }
 
@@ -17,6 +16,5 @@
 .overview-note-scroll { margin: 9px 0; overflow-x: auto; }
 .overview-note-scroll .overview-note-table { min-width: 610px; }
 .overview-notes .overview-note-table :is(td, th) { padding: 7px 9px; }
-.overview-note-categories { margin-top: 10px; }
 .overview-note-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .overview-notes a { color: var(--teal); text-underline-offset: 3px; }
