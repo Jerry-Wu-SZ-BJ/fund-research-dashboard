@@ -1584,14 +1584,38 @@ function setupEvents() {
     if (event.key === "Escape" && byId("site-sidebar").hasAttribute("data-open")) setMenu(false, true);
   });
   window.matchMedia("(max-width: 900px)").addEventListener("change", event => { if (!event.matches) setMenu(false); });
+  const toolbar = byId("sample-filters");
+  const table = byId("sample-table");
+  const topScroll = byId("table-top-scroll");
+  const tableScroll = byId("fund-table-scroll");
+  const desktopTable = window.matchMedia("(min-width: 901px)");
+  let headerShift = 0;
+  let scrollbarShift = 0;
   let pendingFrame = false;
-  window.addEventListener("scroll", () => {
+  function scheduleListPosition() {
     if (pendingFrame) return;
     pendingFrame = true;
-    requestAnimationFrame(() => { pendingFrame = false; markCurrentSection(); });
-  }, { passive: true });
-  window.addEventListener("resize", markCurrentSection);
+    requestAnimationFrame(() => {
+      pendingFrame = false;
+      markCurrentSection();
+      const head = table.tHead;
+      const headerBox = head.getBoundingClientRect();
+      const naturalTop = headerBox.top - headerShift;
+      const moveScrollbar = desktopTable.matches && !topScroll.hidden;
+      const scrollbarTop = moveScrollbar ? topScroll.getBoundingClientRect().top - scrollbarShift : naturalTop;
+      const groupTop = Math.min(naturalTop, scrollbarTop);
+      const maxShift = Math.max(0, table.getBoundingClientRect().bottom - headerBox.height - naturalTop);
+      headerShift = desktopTable.matches ? Math.min(maxShift, Math.max(0, toolbar.getBoundingClientRect().bottom - groupTop)) : 0;
+      scrollbarShift = moveScrollbar ? headerShift : 0;
+      head.style.transform = headerShift ? `translateY(${headerShift}px)` : "";
+      topScroll.style.transform = scrollbarShift ? `translateY(${scrollbarShift}px)` : "";
+    });
+  }
+  window.addEventListener("scroll", scheduleListPosition, { passive: true });
+  window.addEventListener("resize", scheduleListPosition, { passive: true });
   window.addEventListener("resize", syncTableScroll);
+  const listResize = new ResizeObserver(scheduleListPosition);
+  for (const item of [toolbar, table, topScroll]) listResize.observe(item);
   window.addEventListener("hashchange", markCurrentSection);
   window.addEventListener("popstate", () => {
     Object.assign(filters, readWorkspace(location.search));
@@ -1908,8 +1932,6 @@ function setupEvents() {
     const fund = event.target.closest("a[data-code]");
     if (fund) fund.href = fundDetailLink(fund.dataset.code, filters, location.search, listPosition());
   });
-  const topScroll = byId("table-top-scroll");
-  const tableScroll = byId("fund-table-scroll");
   topScroll.addEventListener("scroll", () => { if (!topScroll.hidden) tableScroll.scrollLeft = topScroll.scrollLeft; });
   tableScroll.addEventListener("scroll", () => { if (!topScroll.hidden) topScroll.scrollLeft = tableScroll.scrollLeft; });
   byId("prev-page").addEventListener("click", () => { filters.page--; renderSamples(); });

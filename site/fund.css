@@ -249,6 +249,11 @@ html { scroll-padding-top: 0; }
   .fund-document-controls label { flex: 1 1 42%; flex-direction: column; align-items: stretch; }
   .fund-document-controls .fund-document-search { flex-basis: 100%; }
   .fund-document-controls select { width: 100%; min-width: 0; }
+  .fund-document-table { min-width: 660px; }
+  .fund-document-date { width: 90px; }
+  .fund-document-title { width: auto; }
+  .fund-document-source { width: 122px; }
+  .fund-document-table td:first-child { white-space: nowrap; }
   .fund-document-scroll:has(thead:not(.fund-document-repeat-heading))::before { display: block; width: max-content; position: sticky; left: 0; margin: 7px 0; padding: 4px 8px; border: 1px solid #d5e3e1; border-radius: 20px; background: #f2f8f7; color: #56727b; font-size: 10px; content: "左右滑动查看完整内容"; }
   .fund-heading { display: grid; }
   .fund-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
