@@ -202,6 +202,9 @@ function configureTabs(workspace) {
     tab.type = "button";
     tab.id = tabId;
     tab.tabIndex = index === 0 ? 0 : -1;
+    tab.dataset.route = { allocation: "assets", announcements: "documents",
+      "bond-structure": fixedIncome ? "bonds" : "bond",
+      holdings: fixedIncome ? "stocks" : "holdings" }[name] || name;
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", panelId);
     tab.setAttribute("aria-selected", String(index === 0));
@@ -644,6 +647,7 @@ function renderRecent(disclosure, holdings) {
 
 function setupTabs() {
   const tablist = document.querySelector(".fund-nav");
+  const mobileMenu = byId("fund-mobile-analysis");
   const getTabs = () => [...tablist.querySelectorAll('[role="tab"]')];
 
   function select(tab, updateUrl) {
@@ -654,12 +658,35 @@ function setupTabs() {
       item.tabIndex = active ? 0 : -1;
       byId(item.getAttribute("aria-controls")).hidden = !active;
     }
+    if (tablist.scrollWidth > tablist.clientWidth) {
+      const rect = tab.getBoundingClientRect();
+      const container = tablist.getBoundingClientRect();
+      const offset = tablist.scrollLeft + rect.left - container.left + (rect.width - container.width) / 2;
+      tablist.scrollTo({ left: Math.max(0, offset), behavior: updateUrl ? "smooth" : "instant" });
+    }
     if (updateUrl) {
       const anchor = new URL(location.href);
-      anchor.hash = tab.getAttribute("aria-controls");
+      anchor.searchParams.set("tab", tab.dataset.route);
+      if (anchor.hash.startsWith("#fund-") || anchor.hash.startsWith("#panel-")) anchor.hash = "";
       history.replaceState(null, "", anchor);
+      tablist.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }
+
+  mobileMenu.addEventListener("toggle", () => {
+    if (!mobileMenu.open) return;
+    const links = getTabs().map(tab => {
+      const link = element("button", "button", tab.textContent);
+      link.type = "button";
+      link.addEventListener("click", () => {
+        mobileMenu.open = false;
+        select(tab, true);
+        tab.focus({ preventScroll: true });
+      });
+      return link;
+    });
+    mobileMenu.querySelector("div").replaceChildren(...links);
+  });
 
   function followHash() {
     const tabs = getTabs();
@@ -846,6 +873,9 @@ function launch() {
   void load().then(() => {
     const target = byId(url.hash.slice(1));
     if (target && !target.closest("[hidden]")) target.scrollIntoView({ block: "start" });
+    else if (url.searchParams.has("tab") && !byId("fund-data").hidden) {
+      document.querySelector(".fund-nav").scrollIntoView({ block: "start" });
+    }
   });
 }
 
