@@ -1,10 +1,10 @@
 import { loadModule, loadSnapshot, queryFunds, queryResearch } from "./data.mjs";
-import { renderClassResearch } from "./class-market.mjs";
-import { renderPureMarket } from "./pure-market.mjs";
-import { enhancedCells, industryWeights, managerNames, workspaceColumns } from "./class-table.mjs";
-import { renderOverviewContext } from "./overview.mjs";
+import { renderClassResearch } from "./class-market.mjs?v=20261128.3";
+import { renderPureMarket } from "./pure-market.mjs?v=20261128.3";
+import { enhancedCells, industryWeights, managerNames, workspaceColumns } from "./class-table.mjs?v=20261128.3";
+import { renderOverviewContext } from "./overview.mjs?v=20261128.3";
 import { defaultSampleView, fundDetailLink, matchesAssetScale, pageSizes, periods, readWorkspace, sampleViews, scales, sortKeys,
-  industryLevels, validDate, workspaceContains, workspaceParameters, workspaces } from "./workspace.mjs";
+  industryLevels, validDate, workspaceContains, workspaceParameters, workspaces } from "./workspace.mjs?v=20261128.3";
 
 const byId = id => document.getElementById(id);
 const countFormat = new Intl.NumberFormat("zh-CN");
@@ -573,7 +573,9 @@ function displayedAssets(data) {
 }
 
 function allTableColumns() {
-  if (filters.workspace !== "pure-bond" && !snapshot?.apiUrl) return workspaceColumns(filters.workspace, filters.view, filters.listPeriod);
+  if (!snapshot?.apiUrl && (filters.workspace !== "pure-bond" || filters.view === "all")) {
+    return workspaceColumns(filters.workspace, filters.view, filters.listPeriod);
+  }
   const identity = [["name", "基金 / 代码", "name"], ["category", "基金分类", "category"]];
   const performance = [["return", `${periods[filters.period][0]}收益`, "return"], ["volatility", "近一年波动", "volatility"],
     ["drawdown", "近一年回撤", "drawdown"], ["navDate", "净值日期", "navDate"]];
@@ -608,7 +610,7 @@ function renderColumnSettings() {
 function renderSampleHeader() {
   const table = byId("sample-table");
   const asset = byId("fund-assets-range");
-  const full = filters.view === "all" && filters.workspace !== "pure-bond" && !snapshot?.apiUrl;
+  const full = filters.view === "all" && !snapshot?.apiUrl;
   const columns = tableColumns();
   const showSizeInHeader = full && columns.some(([key]) => key === "assets");
   byId("fund-assets-field").hidden = showSizeInHeader;
@@ -735,7 +737,7 @@ function rowElement({ data }) {
     leverageChange: amountWithDate(signedNumber(disclosure?.change?.leverage, num => `${decimalFormat.format(num)}倍`), reportSpan),
     reportDates: dataCell(reportSpan || emptyValue, "date-cell"),
   };
-  if (filters.workspace !== "pure-bond" && !snapshot?.apiUrl) {
+  if (!snapshot?.apiUrl && (filters.workspace !== "pure-bond" || filters.view === "all")) {
     const enhanced = enhancedCells(data, disclosure, extra, filters, { node, dataCell, amountWithDate, weightCell, signedNumber, signedClass,
       percent, decimal: decimalFormat, position: comparableReturnPosition(data), empty: emptyValue });
     Object.assign(cells, enhanced.cells);
@@ -872,7 +874,7 @@ function syncTableScroll() {
 }
 
 function setSortHeaders() {
-  const target = filters.sort === "return" && filters.view === "all" && filters.workspace !== "pure-bond" && !snapshot?.apiUrl
+  const target = filters.sort === "return" && filters.view === "all" && !snapshot?.apiUrl
     ? periods[filters.period][1] : filters.sort;
   for (const column of byId("sample-table").querySelectorAll("th[data-column]")) {
     const active = [...column.querySelectorAll("[data-sort]")].find(button => button.dataset.sort === target);

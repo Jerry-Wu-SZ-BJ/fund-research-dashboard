@@ -20,6 +20,7 @@ export function workspaceColumns(workspace, view, listPeriod = "short") {
   if (equity) return [name, ["industry", "行业权重", "industry"], size, ...returns,
     ["tenure", "现任经理任期", "tenureReturn", "tenureDrawdown"], ytd, ["currentRisk", "当前回撤"], ["stock", "股票仓位"]];
   const profile = [["name", "基金名称", "name"], ["manager", "基金经理"], ["established", "成立时间"], size, benchmark, ...returns, ytd];
+  if (workspace === "pure-bond") return [...profile, ["leverage", "杠杆"], ["duration", "久期"], ["weights", "券种结构"]];
   const sectors = [["industrySector", "板块权重"], ["industry", "行业权重", "industry"]];
   if (workspace === "mixed-bond") return [...profile, ["leverage", "杠杆"], ["duration", "久期"], ["weights", "券种结构"],
     ["stock", "股票仓位"], ["convertible", "转债仓位"], ...sectors];

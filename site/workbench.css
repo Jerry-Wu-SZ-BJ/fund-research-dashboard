@@ -238,6 +238,9 @@
 #sample-table .fund-holding-identity input { flex: 0 0 13px; height: 13px; margin: 4px 6px 0 0; }
 #sample-table .fund-name-stack { min-width: 0; }
 #sample-table[data-view="all"]:not([data-workspace="pure-bond"]) { min-width: 1570px; table-layout: fixed; }
+#sample-table[data-view="all"][data-workspace="pure-bond"] { min-width: 1610px; table-layout: fixed; }
+#sample-table[data-view="all"][data-workspace="pure-bond"] :is(th,td):first-child { width: 170px; min-width: 0; }
+#sample-table[data-view="all"][data-workspace="pure-bond"] th[data-column="weights"] { width: 190px; }
 #sample-table[data-view="all"][data-workspace="all"] { min-width: 1840px; }
 #sample-table[data-view="all"][data-workspace="mixed-bond"], #sample-table[data-view="all"][data-workspace="convertible"] { min-width: 2220px; }
 #sample-table[data-view="all"]:not([data-workspace="pure-bond"]) :is(th,td):first-child { width: 255px; }
