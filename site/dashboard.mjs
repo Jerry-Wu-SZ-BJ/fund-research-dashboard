@@ -41,8 +41,11 @@ const selectedFunds = new Map();
 const comparisonLimit = 4;
 const overviewReturnKey = "fund.workbench.overview-return";
 const initialList = new URLSearchParams(location.search);
-let pendingListPosition = initialList.has("scroll") ? [Number(initialList.get("scroll")), Number(initialList.get("scrollLeft"))] : null;
+const requestedVertical = initialList.has("scroll") ? Number(initialList.get("scroll")) : NaN;
+let pendingListPosition = Number.isFinite(requestedVertical) && requestedVertical >= 0
+  ? [requestedVertical, Number(initialList.get("scrollLeft"))] : null;
 let locatedCode = initialList.get("locate") || "";
+const hasInitialListLocation = Boolean(pendingListPosition || locatedCode);
 let pendingComparisonCodes = [...new Set((initialList.get("compare") || "").split(","))].slice(0, comparisonLimit);
 
 function node(tag, className, content) {
@@ -1016,14 +1019,16 @@ function restoreListLocation(rows) {
   if (!code && !position) return;
   const match = rows.find(row => row.dataset.fundCode === code);
   if (match) match.classList.add("located-fund-row");
-  const url = new URL(location.href);
-  for (const key of ["locate", "scroll", "scrollLeft"]) url.searchParams.delete(key);
-  history.replaceState(null, "", url);
+  if (code) {
+    const url = new URL(location.href);
+    url.searchParams.delete("locate");
+    history.replaceState(null, "", url);
+  }
   requestAnimationFrame(() => {
     if (match) match.scrollIntoView({block: "center"});
     if (position) {
       if (Number.isFinite(position[1]) && position[1] >= 0) byId("fund-table-scroll").scrollLeft = position[1];
-      if (Number.isFinite(position[0]) && position[0] >= 0) window.scrollTo(0, position[0]);
+      window.scrollTo({ top: position[0], behavior: "instant" });
     }
   });
 }
@@ -1403,7 +1408,7 @@ async function refreshData() {
     renderResearch();
     renderCoverage();
     if (firstLoad) {
-      scrollToCurrentAnchor();
+      if (!hasInitialListLocation) scrollToCurrentAnchor();
     } else {
       result.hidden = false;
       result.dataset.state = "ok";
