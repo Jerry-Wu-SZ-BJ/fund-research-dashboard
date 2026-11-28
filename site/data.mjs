@@ -1,4 +1,5 @@
 const requiredFiles = ["overview", "funds", "research", "status"];
+const supplementFiles = { marketContext: "workbench-context.json.gz", tableContext: "table-context.json.gz" };
 const queryRetryUntil = new Map();
 
 function webUrl(value, base) {
@@ -63,13 +64,28 @@ function validateFunds(rows) {
   if (!Array.isArray(rows) || rows.some(row => typeof row?.code !== "string" || !row.code)) throw new Error("基金样本格式异常");
 }
 
-async function loadSupplement(manifestUrl, path, signal, validate) {
+function supplementalPaths(manifest, config) {
+  if (!Object.hasOwn(manifest, "supplements")) return { ...config, pinned: false };
+  if (!/^[0-9A-Za-z][0-9A-Za-z-]{2,79}$/.test(manifest.releaseId) || !manifest.supplements) {
+    throw new Error("分类与指标补充文件未绑定有效的活动版本");
+  }
+  const paths = { pinned: true };
+  for (const [key, name] of Object.entries(supplementFiles)) {
+    const expected = `./releases/${manifest.releaseId}/${name}`;
+    if (manifest.supplements[key] !== expected) throw new Error("分类与指标补充文件路径和活动版本不一致");
+    paths[key] = expected;
+  }
+  return paths;
+}
+
+async function loadSupplement(manifestUrl, path, signal, validate, pinned = false) {
   if (!path) return null;
   try {
-    const context = await json(resourceUrl(manifestUrl, path), { cache: "no-cache", signal });
-    return validate(context) ? context : null;
+    const context = await json(resourceUrl(manifestUrl, path), { cache: pinned ? "default" : "no-cache", signal });
+    if (!validate(context)) throw new Error("分类与指标补充文件内容和活动版本不一致");
+    return context;
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (pinned || signal?.aborted) throw error;
     return null;
   }
 }
@@ -112,12 +128,15 @@ export async function loadSnapshot(signal, { includeTable = true } = {}) {
   const manifest = await json(manifestUrl, { cache: "no-store", signal });
   validateManifest(manifest);
   if (!manifest.files) throw new Error("数据版本缺少文件地址");
+  const supplements = supplementalPaths(manifest, config);
+  const belongsToVersion = data => data?.schemaVersion === 1 && data.releaseId === manifest.releaseId;
   const files = await Promise.all([...requiredFiles.map(async key => {
     const file = await json(resourceUrl(manifestUrl, manifest.files[key]), { signal });
     return [key, file];
-  }), loadSupplement(manifestUrl, config.marketContext, signal, file => file?.groups && file?.disclosures).then(file => ["marketContext", file]),
-  loadSupplement(manifestUrl, includeTable ? config.tableContext : null, signal,
-    file => file?.schemaVersion === 1 && file.releaseId === manifest.releaseId && file.metricsByCode).then(file => ["tableContext", file])]);
+  }), loadSupplement(manifestUrl, supplements.marketContext, signal,
+    file => file?.groups && file?.disclosures && (!supplements.pinned || belongsToVersion(file)), supplements.pinned).then(file => ["marketContext", file]),
+  loadSupplement(manifestUrl, includeTable ? supplements.tableContext : null, signal,
+    file => belongsToVersion(file) && file.metricsByCode, supplements.pinned).then(file => ["tableContext", file])]);
   const { overview, funds, research, status, marketContext, tableContext } = Object.fromEntries(files);
   validateSnapshot({ manifest, overview, research, status });
   validateFunds(funds?.rows);
