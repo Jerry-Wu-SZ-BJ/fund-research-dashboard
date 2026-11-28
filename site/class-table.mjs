@@ -41,8 +41,8 @@ function industryComposition(ui, weights, date, level, selected) {
   const source = (weights || []).filter(item => item?.name && Number.isFinite(item.value) && item.value > 0)
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "zh-CN"));
   const cell = node("td", "industry-composition-cell");
-  if (selected) cell.append(node("small", "industry-selected-weight", `所选权重 · ${selected} ${weights === null ? "未披露"
-    : `${((source.find(row => row.name === selected)?.value || 0) * 100).toFixed(1)}%`}`));
+  if (selected) cell.append(node("small", "industry-selected-weight", `所选权重 · ${selected.name} ${Number.isFinite(selected.value)
+    ? `${(selected.value * 100).toFixed(1)}%` : "未披露"}`));
   if (!source.length) {
     if (!selected) return dataCell(empty);
     return cell;
@@ -119,6 +119,9 @@ export function enhancedCells(row, disclosure, extra, filters, ui) {
   const duration = Number.isFinite(disclosure?.disclosedDuration) ? `${decimal.format(disclosure.disclosedDuration)} 年` : empty;
   const leverage = Number.isFinite(disclosure?.leverage) ? `${decimal.format(disclosure.leverage)} 倍` : empty;
   const industry = industryWeights(disclosure, industryView);
+  const rankWeights = filters.weightName ? industryWeights(disclosure, filters.weightLevel) : null;
+  const selectedWeight = filters.weightName ? { name: filters.weightName,
+    value: rankWeights?.length ? rankWeights.find(item => item.name === filters.weightName)?.value ?? 0 : null } : null;
   const major = industry?.reduce((best, entry) => Number.isFinite(entry.value) && (!best || entry.value > best.value) ? entry : best, null);
   const risks = combined(["股票仓位", stock, stockDate], ["转债仓位", convertible, convertibleDate],
     ["久期", duration, disclosure?.disclosedDurationDate], ["行业", major ? `${major.name} ${percent(major.value)}` : empty, disclosure?.industryDate]);
@@ -146,7 +149,7 @@ export function enhancedCells(row, disclosure, extra, filters, ui) {
       manager: dataCell(managers.join("、") || empty), established: dataCell(row.established || empty, "date-cell"),
       benchmark: dataCell(benchmark || empty, "benchmark-cell"), stock: amountWithDate(stock, stockDate),
       convertible: amountWithDate(convertible, convertibleDate),
-      industry: industryComposition(ui, industry, disclosure?.industryDates?.[industryView] ?? disclosure?.industryDate ?? holdingDate, industryView, filters.weightName),
+      industry: industryComposition(ui, industry, disclosure?.industryDates?.[industryView] ?? disclosure?.industryDate ?? holdingDate, industryView, selectedWeight),
       industrySector: industryComposition(ui, industryWeights(disclosure, "sector"), disclosure?.industryDates?.sector ?? disclosure?.industryDate ?? holdingDate, "sector", ""),
       top10: amountWithDate(percent(disclosure?.top10Weight), disclosure?.top10Date ?? holdingDate),
       holdingsDate: dataCell(holdingDate || empty, "date-cell"),
