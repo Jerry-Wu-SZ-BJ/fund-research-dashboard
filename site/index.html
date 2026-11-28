@@ -8,52 +8,47 @@
   <title>公募基金研究台</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="workbench.css">
   <script type="module" src="dashboard.mjs"></script>
 </head>
-<body>
+<body class="fund-workbench">
   <a class="skip-link" href="#main">跳到正文</a>
   <button class="scrim" id="nav-scrim" type="button" aria-label="关闭目录" tabindex="-1" hidden></button>
-  <aside class="sidebar" id="site-sidebar" aria-label="网页目录">
-    <a class="brand" href="#overview" aria-label="公募基金研究台首页">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span>公募基金研究台</span>
+  <header class="workbench-header">
+    <a class="workbench-brand" href="./index.html#overview" aria-label="基金研究工作台首页">
+      <strong>基金研究工作台</strong>
+      <span>WEALTH PRODUCT RESEARCH</span>
     </a>
-    <nav class="outline" id="site-nav" aria-label="研究模块">
-      <div class="nav-group">
-        <a class="nav-link" href="#overview" aria-current="location"><span class="nav-icon icon-overview" aria-hidden="true"></span>市场总览</a>
-        <a class="nav-sublink" href="#categories">基金构成</a>
-      </div>
-      <div class="nav-group">
-        <a class="nav-link" href="#samples"><span class="nav-icon icon-samples" aria-hidden="true"></span>基金筛选</a>
-      </div>
-      <div class="nav-group" id="research-nav">
-        <a class="nav-link" href="#research"><span class="nav-icon icon-research" aria-hidden="true"></span>专题研究</a>
-      </div>
-      <div class="nav-group">
-        <a class="nav-link" href="#updates"><span class="nav-icon icon-updates" aria-hidden="true"></span>数据更新</a>
-        <a class="nav-sublink" href="#coverage">模块覆盖</a>
+    <nav aria-label="主导航"><a href="#categories" id="header-category-link">基金分类</a><a href="#samples">基金列表</a></nav>
+    <button type="button" id="menu-toggle" aria-controls="site-sidebar" aria-expanded="false" hidden>目录</button>
+  </header>
+  <aside class="workbench-navigation" id="site-sidebar" aria-label="研究目录">
+    <nav id="site-nav" aria-label="基金分类">
+      <div id="market-tabs" class="market-tabs">
+        <a href="?category=all#overview" data-market-category="all" aria-current="page">基金总览</a>
+        <a href="?category=active-equity#overview" data-market-category="active-equity">主动权益基金</a>
+        <a href="?category=pure-bond#overview" data-market-category="pure-bond">纯债基金</a>
+        <a href="?category=mixed-bond#overview" data-market-category="mixed-bond">混合债基</a>
+        <a href="?category=convertible#overview" data-market-category="convertible">转债基金</a>
       </div>
     </nav>
-    <div class="sidebar-footer"><span class="sidebar-dot" aria-hidden="true"></span><span id="sidebar-version">等待加载数据</span></div>
+    <div class="header-search">
+      <label class="visually-hidden" for="header-fund-search">全站搜索基金，含历史基金</label>
+      <input id="header-fund-search" type="search" placeholder="全站搜索 · 含历史基金" autocomplete="off" aria-controls="header-fund-results">
+      <div id="header-fund-results" class="header-fund-results" hidden></div>
+    </div>
   </aside>
 
   <div class="workspace">
-    <header class="topbar">
-      <div class="topbar-start">
-        <button class="button menu-button" type="button" id="menu-toggle" aria-controls="site-sidebar" aria-expanded="false"><span class="menu-icon" aria-hidden="true"></span>目录</button>
-        <span class="topbar-title">公募基金研究台</span>
-      </div>
-      <div class="topbar-end">
-        <a class="data-pill" id="top-status" href="#updates"><span aria-hidden="true"></span>正在读取版本</a>
-        <button class="button theme-button" id="theme-toggle" type="button" aria-label="切换深色主题" aria-pressed="false"><span class="theme-icon" aria-hidden="true"></span><span id="theme-label">深色</span></button>
-      </div>
-    </header>
-
     <main class="content" id="main" tabindex="-1" aria-busy="true">
       <section class="section" id="overview" aria-labelledby="overview-title">
         <div class="overview-heading">
-          <div><p class="section-label">境内公募基金</p><h1 id="overview-title">市场总览</h1></div>
+          <div><h1 id="overview-title">基金总览</h1></div>
           <p class="overview-asof" id="overview-date">正在读取净值日期</p>
+        </div>
+        <div class="workspace-search">
+          <label class="visually-hidden" for="market-fund-search">搜索当前基金列表</label>
+          <input type="search" id="market-fund-search" placeholder="在当前列表搜索名称、代码或经理" autocomplete="off">
         </div>
         <div class="notice" id="data-notice" role="status" hidden></div>
         <div class="metric-grid" id="market-metrics" aria-label="市场统计">
@@ -62,7 +57,7 @@
           <div class="metric-card"><span>有净值记录的份额</span><strong>—</strong><small>依当前数据快照</small></div>
           <div class="metric-card"><span>市场净值覆盖日</span><strong>—</strong><small>份额最新日期可不同</small></div>
         </div>
-        <div class="overview-grid">
+        <div class="overview-grid" id="broad-overview">
           <article class="panel composition" id="categories" aria-labelledby="categories-title">
             <div class="panel-head">
               <div><h2 id="categories-title">基金构成</h2><p>按分类查看基金数量，点击分类进入样本筛选。</p></div>
@@ -83,25 +78,39 @@
             <a class="text-link" href="#updates">查看数据覆盖与更新</a>
           </article>
         </div>
+        <div class="market-context" id="market-context" hidden aria-live="polite"></div>
       </section>
 
       <section class="section" id="samples" aria-labelledby="samples-title">
-        <div class="section-head"><div><h2 id="samples-title">基金筛选</h2><p>按产品或份额比较收益与风险，选择名称查看基金画像。</p></div>
-          <div class="segments" id="sample-view" role="group" aria-label="基金筛选口径">
-            <button type="button" data-basis="products" aria-pressed="true">基金产品</button>
-            <button type="button" data-basis="shares" aria-pressed="false">基金份额</button>
-          </div>
-        </div>
+        <h2 class="visually-hidden" id="samples-title">基金列表</h2>
         <div class="panel table-panel">
           <form class="filter-bar" id="sample-filters" role="search" aria-label="筛选基金">
-            <label class="filter-search">基金名称或代码<input id="fund-search" name="q" type="search" placeholder="输入基金名称或代码" autocomplete="off"></label>
-            <label>样本范围<select id="fund-pool" name="pool"><option value="current">存续基金</option><option value="all">全部含历史</option></select></label>
-            <label>基金分类<select id="fund-category" name="type"><option value="">全部分类</option></select></label>
-            <label>收益区间<select id="fund-period" name="period"><option value="1y">近一年</option></select></label>
-            <label id="fund-page-size-field">每页显示<select id="fund-page-size" name="perPage"><option>25</option><option>50</option><option>100</option></select></label>
-            <button class="button reset-button" id="reset-filter" type="button">重置</button>
+            <div class="view-select"><span>指标视图</span><div id="sample-views" class="segments" role="group" aria-label="指标视图">
+              <button type="button" data-metric-view="all" aria-pressed="false">完整指标</button>
+              <button type="button" data-metric-view="performance" aria-pressed="true">收益与风险</button>
+              <button type="button" data-metric-view="portfolio" aria-pressed="false">基金最新披露权重</button>
+              <button type="button" data-metric-view="changes" aria-pressed="false">基金较上期变化</button>
+            </div></div>
+            <label class="inline-filter">合计规模<select id="fund-assets-range" name="assets" aria-label="筛选合计规模"><option value="">全部规模</option><option value="lt1">1 亿以下</option><option value="1-10">1–10 亿</option><option value="10-50">10–50 亿</option><option value="50-100">50–100 亿</option><option value="gte100">100 亿以上</option><option value="missing">规模缺失</option></select></label>
+            <details class="toolbar-detail"><summary>收益 / 回撤 / 规模</summary><div>
+              <label>收益区间<select id="fund-period" name="period"><option value="1y">近一年</option></select></label>
+              <label>排序指标<select id="fund-sort-metric"><option value="return">区间收益</option><option value="drawdown">最大回撤</option><option value="assets">合计规模</option><option value="volatility">年化波动</option><option value="name">基金名称</option><option value="category">基金分类</option><option value="navDate">净值日期</option></select></label>
+              <label>排序方向<select id="fund-sort-direction"><option value="desc">由高到低</option><option value="asc">由低到高</option></select></label>
+            </div></details>
+            <label class="inline-filter">净值截止日<input id="fund-nav-date" type="date" aria-label="净值截止日"></label>
+            <details class="toolbar-detail"><summary>更多筛选</summary><div>
+              <label>基金名称或代码<input id="fund-search" name="q" type="search" placeholder="输入基金名称或代码" autocomplete="off"></label>
+              <label>样本范围<select id="fund-pool" name="pool"><option value="current">存续基金</option><option value="all">全部含历史</option></select></label>
+              <label>基金分类<select id="fund-category" name="type"><option value="">全部分类</option></select></label>
+            </div></details>
+            <span class="filter-spacer"></span>
+            <details class="toolbar-detail"><summary>指标设置</summary><div>
+              <div class="segments" id="sample-view" role="group" aria-label="基金筛选口径"><button type="button" data-basis="products" aria-pressed="true">基金产品</button><button type="button" data-basis="shares" aria-pressed="false">基金份额</button></div>
+              <label>列表层级<select id="fund-group-level"><option value="fund">全部基金</option><option value="sector">按子类分组</option></select></label>
+            </div></details>
+            <button class="button reset-button" id="reset-filter" type="button">↻ 重置筛选</button>
           </form>
-          <div class="table-summary"><p id="sample-count" aria-live="polite">正在读取样本。</p><p id="sample-basis"></p></div>
+          <div class="table-summary"><p id="sample-count" aria-live="polite">正在读取样本。</p><div id="fund-subtypes" class="segments" aria-label="基金子类切换" hidden></div><p id="sample-basis" class="sample-basis"></p></div>
           <div class="sample-query-error" id="sample-query-error" hidden><p role="status" id="sample-query-message"></p><button class="button" id="sample-query-retry" type="button">重试查询</button><a class="text-link" id="sample-query-update" href="#updates" hidden>前往数据更新</a></div>
           <div class="comparison-tray" id="comparison-tray" hidden>
             <p id="comparison-count" role="status"></p>
@@ -127,8 +136,9 @@
           </div>
           <div class="table-footer">
             <span id="visible-range"></span>
+            <label id="fund-page-size-field">每页<select id="fund-page-size" name="perPage"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>只</label>
             <div class="pagination" aria-label="页码">
-              <button class="button" type="button" id="prev-page" disabled>上一页</button><span id="page-status"></span><button class="button" type="button" id="next-page" disabled>下一页</button>
+              <button class="button" type="button" id="prev-page" disabled>上一页</button><span id="page-status"></span><input id="jump-number" type="number" min="1" value="1" aria-label="跳转页码"><button class="button" type="button" id="jump-page">跳转</button><button class="button" type="button" id="next-page" disabled>下一页</button>
             </div>
           </div>
         </div>
@@ -136,11 +146,12 @@
 
       <section class="section" id="research" aria-labelledby="research-title">
         <div class="section-head"><div><h2 id="research-title">专题研究</h2><p>查看已接入的研究结果、数据日期与适用范围。</p></div></div>
+        <nav class="research-outline" id="research-nav" aria-label="专题目录"></nav>
         <div class="research-grid" id="research-modules"><article class="panel"><p class="empty">正在读取专题清单。</p></article></div>
       </section>
 
       <section class="section" id="updates" aria-labelledby="updates-title">
-        <div class="section-head"><div><h2 id="updates-title">数据更新</h2><p>核对本次页面加载的数据版本、生成时间和各模块覆盖。</p></div><button class="button" id="reload-data" type="button">重新检查版本</button></div>
+        <div class="section-head"><div><h2 id="updates-title">数据更新</h2><p>核对本次页面加载的数据版本、生成时间和各模块覆盖。</p></div><div class="update-actions"><a class="data-pill" id="top-status" href="#updates"><span aria-hidden="true"></span>正在读取版本</a><button class="button theme-button" id="theme-toggle" type="button" aria-label="切换深色主题" aria-pressed="false"><span class="theme-icon" aria-hidden="true"></span><span id="theme-label">深色</span></button><button class="button" id="reload-data" type="button">重新检查版本</button></div></div>
         <p class="refresh-note" id="refresh-result" role="status" hidden></p>
         <div class="panel update-panel">
           <dl class="update-meta" id="update-meta"><div><dt>数据版本</dt><dd>—</dd></div><div><dt>生成时间</dt><dd>—</dd></div><div><dt>净值日期</dt><dd>—</dd></div></dl>
@@ -152,7 +163,7 @@
           </div>
         </div>
       </section>
-      <footer class="site-footer">各模块按发布数据展示，快照日期以页面记录为准。</footer>
+      <footer class="site-footer"><span>基金研究工作台</span><span>数据版本 <span id="sidebar-version">等待加载数据</span></span></footer>
     </main>
   </div>
 

@@ -54,6 +54,18 @@ function validateFunds(rows) {
   if (!Array.isArray(rows) || rows.some(row => typeof row?.code !== "string" || !row.code)) throw new Error("基金样本格式异常");
 }
 
+async function loadMarketContext(manifestUrl, path, signal) {
+  if (!path) return null;
+  try {
+    const context = await json(resourceUrl(manifestUrl, path), { cache: "no-cache", signal });
+    if (!context?.groups || !context?.disclosures) throw new Error("分类市场数据结构不兼容");
+    return context;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return null;
+  }
+}
+
 async function requestQuery(apiUrl, endpoint, parameters, signal) {
   const url = new URL(endpoint, apiUrl);
   const retryKey = url.href;
@@ -92,14 +104,14 @@ export async function loadSnapshot(signal) {
   const manifest = await json(manifestUrl, { cache: "no-store", signal });
   validateManifest(manifest);
   if (!manifest.files) throw new Error("数据版本缺少文件地址");
-  const files = await Promise.all(requiredFiles.map(async key => {
+  const files = await Promise.all([...requiredFiles.map(async key => {
     const file = await json(resourceUrl(manifestUrl, manifest.files[key]), { signal });
     return [key, file];
-  }));
-  const { overview, funds, research, status } = Object.fromEntries(files);
+  }), loadMarketContext(manifestUrl, config.marketContext, signal).then(file => ["marketContext", file])]);
+  const { overview, funds, research, status, marketContext } = Object.fromEntries(files);
   validateSnapshot({ manifest, overview, research, status });
   validateFunds(funds?.rows);
-  return { manifest, manifestUrl, overview, funds, research, status, profileCache: new Map() };
+  return { manifest, manifestUrl, overview, funds, research, status, marketContext, profileCache: new Map() };
 }
 
 export async function queryFunds(snapshot, parameters, signal) {
