@@ -624,6 +624,9 @@ function mixedCards(group, key, options, ui) {
 function equityEvidence(group, report, ui, state) {
   const { node, panel, table, chart, percent } = ui;
   const ranked = report.sectorMarket?.rows ?? [];
+  const benchmark = group.indices?.find(index => index.code === "000300.SH");
+  const benchmarkLines = benchmark ? plottedIndices([benchmark], report)
+    .filter(line => line.start === report.start && line.end === report.end) : [];
   const evidence = report.disclosureEvidence;
   const entries = [...new Set([...ranked.map(item => item.name),
     ...(evidence?.bins ?? []).flatMap(bin => Object.keys(bin.industries ?? {}))])];
@@ -649,10 +652,12 @@ function equityEvidence(group, report, ui, state) {
   heading.append(selectLabel);
   const evidenceBody = node("div");
   body.append(node("p", "section-label", "基金持仓"), heading, evidenceBody);
+  let stockProof, trend;
 
-  function paint() {
+  function paint(openTrend = false) {
     const keepMiddle = rankList.querySelector("details")?.open ?? false;
-    const expanded = [...evidenceBody.querySelectorAll("details")].map(detail => detail.open);
+    const keepStockProof = stockProof?.open ?? false;
+    const keepTrend = openTrend || (trend?.open ?? false);
     const extremes = Math.max(...ranked.map(item => Math.abs(item.return)), 0);
     legend.textContent = report.sectorMarket?.start && report.sectorMarket?.end
       ? `${report.sectorMarket.start} 至 ${report.sectorMarket.end} · ${ranked.length} 个中信一级行业的 A 股等权样本 · ${ranked.filter(item => item.return > 0).length} 个上涨`
@@ -669,8 +674,8 @@ function equityEvidence(group, report, ui, state) {
       row.addEventListener("click", () => {
         state.industry = item.name;
         select.value = item.name;
-        paint();
-        rankList.querySelector('.survey-sector[aria-pressed="true"]')?.focus({ preventScroll: true });
+        paint(true);
+        body.scrollIntoView({ block: "start" });
       });
       return row;
     };
@@ -704,13 +709,20 @@ function equityEvidence(group, report, ui, state) {
       else branch.append(node("p", "context-note", "暂无有效披露持仓。"));
       common.append(branch);
     }
-    evidenceBody.append(disclosure(ui, "两端组最常见的重仓股", common),
-      disclosure(ui, `看${state.industry ?? "行业"}的逐日走势与样本覆盖`, chosen
-        ? chart([{ name: `${chosen.name}等权样本`, points: chosen.points }]) : node("p", "context-note", "本窗口暂无有效行业日线。"),
-      node("p", "context-note", Number.isFinite(chosen?.minCoverage) ? `各日可得成分股比例最低 ${percent(chosen.minCoverage)}。` : "日覆盖率暂无。")));
-    evidenceBody.querySelectorAll("details").forEach((detail, index) => { detail.open = expanded[index] ?? false; });
+    stockProof = disclosure(ui, "两端组最常见的重仓股", common);
+    trend = disclosure(ui, `看${state.industry ?? "行业"}的逐日走势与样本覆盖`, chosen
+      ? chart([{ name: `${chosen.name}等权样本`, points: chosen.points }, ...benchmarkLines])
+      : node("p", "context-note", "本窗口暂无有效行业日线。"),
+    node("p", "context-note", Number.isFinite(chosen?.minCoverage) ? `各日可得成分股比例最低 ${percent(chosen.minCoverage)}。` : "日覆盖率暂无。"));
+    stockProof.open = keepStockProof;
+    trend.open = keepTrend;
+    evidenceBody.append(stockProof, trend);
   }
-  select.addEventListener("change", () => { state.industry = select.value; paint(); });
+  select.addEventListener("change", () => {
+    state.industry = select.value;
+    paint();
+    select.focus({ preventScroll: true });
+  });
   paint();
   return [sectors, body];
 }

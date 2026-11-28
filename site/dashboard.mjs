@@ -1,5 +1,5 @@
 import { loadModule, loadSnapshot, queryFunds, queryResearch } from "./data.mjs";
-import { renderClassResearch } from "./class-market.mjs?v=20261128.5";
+import { renderClassResearch } from "./class-market.mjs?v=20261129.3";
 import { renderPureMarket } from "./pure-market.mjs?v=20261128.5";
 import { enhancedCells, industryWeights, managerNames, workspaceColumns, workspaceWidths } from "./class-table.mjs?v=20261128.5";
 import { renderOverviewContext } from "./overview.mjs?v=20261128.5";

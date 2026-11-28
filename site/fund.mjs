@@ -873,8 +873,8 @@ function launch() {
   void load().then(() => {
     const target = byId(url.hash.slice(1));
     if (target && !target.closest("[hidden]")) target.scrollIntoView({ block: "start" });
-    else if (url.searchParams.has("tab") && !byId("fund-data").hidden) {
-      document.querySelector(".fund-nav").scrollIntoView({ block: "start" });
+    else if (url.searchParams.has("tab") && !byId("fund-data").hidden && matchMedia("(max-width: 760px)").matches) {
+      document.querySelector(".fund-nav").scrollIntoView({ behavior: "instant", block: "start" });
     }
   });
 }
