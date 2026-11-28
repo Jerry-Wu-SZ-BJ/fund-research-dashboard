@@ -1000,7 +1000,17 @@ function researchTable(title, columns, rows) {
   }
   for (const row of rows) {
     const line = node("tr");
-    for (const { key, format } of columns) line.append(dataCell(formattedValue(row?.[key], format), numericColumns.has(key) ? "numeric" : null));
+    for (const { key, format } of columns) {
+      const value = row?.[key];
+      const numeric = numericColumns.has(key) ? "numeric" : null;
+      if (value instanceof Node) {
+        const cell = node("td", numeric);
+        cell.append(value);
+        line.append(cell);
+      } else {
+        line.append(dataCell(formattedValue(value, format), numeric));
+      }
+    }
     body.append(line);
   }
   head.append(headRow);
