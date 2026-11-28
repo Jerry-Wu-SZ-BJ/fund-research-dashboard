@@ -1,5 +1,5 @@
-import { loadModule, loadSnapshot, queryFunds, queryResearch } from "./data.mjs";
-import { renderClassResearch } from "./class-market.mjs?v=20261129.3";
+import { loadModule, loadSnapshot, queryFunds, queryResearch } from "./data.mjs?v=20261129.4";
+import { renderClassResearch } from "./class-market.mjs?v=20261129.4";
 import { renderPureMarket } from "./pure-market.mjs?v=20261128.5";
 import { enhancedCells, industryWeights, managerNames, workspaceColumns, workspaceWidths } from "./class-table.mjs?v=20261128.5";
 import { renderOverviewContext } from "./overview.mjs?v=20261128.5";
@@ -1385,7 +1385,7 @@ async function refreshData() {
   const priorRelease = snapshot?.manifest.releaseId;
   const result = byId("refresh-result");
   try {
-    const candidate = await loadSnapshot(controller.signal);
+    const candidate = await loadSnapshot(controller.signal, { includeMarketExtensions: true });
     if (controller !== refreshController) return;
     const nextCatalog = makeCatalog(candidate.funds?.rows ?? [], candidate);
     if (Boolean(snapshot?.apiUrl) !== Boolean(candidate.apiUrl) || (candidate.apiUrl && priorRelease !== candidate.manifest.releaseId)) selectedFunds.clear();

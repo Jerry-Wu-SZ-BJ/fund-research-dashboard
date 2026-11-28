@@ -111,7 +111,7 @@ async function requestQuery(apiUrl, endpoint, parameters, signal) {
   }
 }
 
-export async function loadSnapshot(signal, { includeTable = true } = {}) {
+export async function loadSnapshot(signal, { includeTable = true, includeMarketExtensions = false } = {}) {
   if (location.protocol === "file:") throw new Error("请通过本地预览服务或站点地址打开页面");
   const config = await json(new URL("data-config.json", import.meta.url), { cache: "no-store", signal });
   if (config.mode === "query") {
@@ -130,14 +130,28 @@ export async function loadSnapshot(signal, { includeTable = true } = {}) {
   if (!manifest.files) throw new Error("数据版本缺少文件地址");
   const supplements = supplementalPaths(manifest, config);
   const belongsToVersion = data => data?.schemaVersion === 1 && data.releaseId === manifest.releaseId;
+  const fixedSamplePath = `./releases/${manifest.releaseId}/convertible-fixed-sample.json`;
+  const fixedSampleEnabled = includeMarketExtensions && supplements.pinned
+    && manifest.convertibleFixedSample?.path === fixedSamplePath;
   const files = await Promise.all([...requiredFiles.map(async key => {
     const file = await json(resourceUrl(manifestUrl, manifest.files[key]), { signal });
     return [key, file];
   }), loadSupplement(manifestUrl, supplements.marketContext, signal,
     file => file?.groups && file?.disclosures && (!supplements.pinned || belongsToVersion(file)), supplements.pinned).then(file => ["marketContext", file]),
   loadSupplement(manifestUrl, includeTable ? supplements.tableContext : null, signal,
-    file => belongsToVersion(file) && file.metricsByCode, supplements.pinned).then(file => ["tableContext", file])]);
-  const { overview, funds, research, status, marketContext, tableContext } = Object.fromEntries(files);
+    file => belongsToVersion(file) && file.metricsByCode, supplements.pinned).then(file => ["tableContext", file]),
+  loadSupplement(manifestUrl, fixedSampleEnabled ? fixedSamplePath : null, signal,
+    file => belongsToVersion(file) && file.periods && typeof file.periods === "object").then(file => ["convertibleSample", file])]);
+  const { overview, funds, research, status, marketContext, tableContext, convertibleSample } = Object.fromEntries(files);
+  const convertiblePeriods = marketContext?.groups?.convertible?.periods;
+  if (convertiblePeriods && convertibleSample) {
+    for (const [key, period] of Object.entries(convertiblePeriods)) {
+      const source = convertibleSample.periods[key];
+      if (source && source.start === period.start && source.end === period.end && Object.hasOwn(source, "fixedSample")) {
+        period.fixedSample = source.fixedSample;
+      }
+    }
+  }
   validateSnapshot({ manifest, overview, research, status });
   validateFunds(funds?.rows);
   return { manifest, manifestUrl, overview, funds, research, status, marketContext, tableContext, profileCache: new Map() };

@@ -543,6 +543,33 @@ function coreReturnStrip(report, indices, type, ui) {
 function debtCompanion(report, group, indices, type, ui) {
   const { node, panel, percent } = ui;
   if (type === "convertible") {
+    const fixed = report.fixedSample;
+    if (fixed !== undefined) {
+      const dates = [report.start, report.end];
+      const complete = Number.isSafeInteger(fixed?.n) && fixed.n > 0 &&
+        [fixed.cbPrice, fixed.cbPremium].every(points => points?.length === 2 && dates.every((date, index) => {
+          const point = points[index];
+          return point?.[0] === date && Number.isFinite(point[1]) && point[2] === fixed.n;
+        }));
+      if (!complete) {
+        const compare = panel("转债价格与溢价");
+        compare.append(node("p", "context-note", "本窗口缺少可核对的期初或期末样本。"));
+        return compare;
+      }
+
+      const compare = panel("转债价格和溢价怎么变？");
+      const prices = fixed.cbPrice.map(([, value]) => value.toFixed(2));
+      const premiums = fixed.cbPremium.map(([, value]) => value);
+      const change = premiums[1] - premiums[0];
+      const direction = change < 0 ? "−" : change > 0 ? "+" : "";
+      compare.append(node("p", "context-note", `固定样本 ${count.format(fixed.n)} 只转债，区间内持续有行情。`),
+        pairRow(ui, "价格中位数", `${prices.join(" → ")} 元`),
+        pairRow(ui, "转股溢价率中位数", premiums.map(percent).join(" → ")),
+        pairRow(ui, "溢价率变化", `${direction}${Math.abs(change * 100).toFixed(2)} 个百分点`),
+        node("p", "context-note", "转股溢价表示买入转债比按当日正股价值换股多付的比例。样本按全段行情可得性固定，覆盖范围小于全部上市转债。"));
+      return compare;
+    }
+
     const compare = panel("转债价格和溢价怎么变？");
     const find = (key, date) => group.convertibleMarket?.history?.[key]?.find(point => point.date === date);
     const price = [report.start, report.end].map(day => find("priceMedian", day));
