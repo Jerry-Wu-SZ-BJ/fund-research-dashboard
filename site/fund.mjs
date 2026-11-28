@@ -1,13 +1,16 @@
 import { loadProfile, loadSnapshot, queryFunds } from "./data.mjs";
-import { mountNavChart } from "./chart.mjs?v=20261128.4";
-import { renderPerformanceResearch } from "./fund-performance.mjs";
+import { dailyPoints, mountNavChart } from "./chart.mjs?v=20261128.6";
+import { renderPerformanceResearch } from "./fund-performance.mjs?v=20261128.6";
 import { selectionPanel } from "./fund-selection.mjs";
 import { campisiPanel } from "./fund-attribution.mjs";
 import { evaluationPanel } from "./fund-evaluation.mjs?v=20261128.4";
-import { holdingsPanel } from "./fund-holdings.mjs?v=20261128.4";
+import { holdingsPanel } from "./fund-holdings.mjs?v=20261128.6";
 import { announcementsPanel } from "./fund-documents.mjs?v=20261128.5";
-import { trackingPanel } from "./fund-tracking.mjs?v=20261128.4";
-import { fundInvestmentsPanel } from "./fund-funds.mjs?v=20261128.4";
+import { trackingPanel } from "./fund-tracking.mjs?v=20261128.6";
+import { fundInvestmentsPanel } from "./fund-funds.mjs?v=20261128.6";
+import { allocationPanel } from "./fund-allocation.mjs?v=20261128.6";
+import { correlationsPanel } from "./fund-correlations.mjs?v=20261128.6";
+import { peerComparePanel } from "./fund-peer-compare.mjs?v=20261128.6";
 import { readWorkspace, workspaceContains, workspaces } from "./workspace.mjs";
 
 const codePattern = /^[A-Z0-9!._-]{1,30}$/;
@@ -211,12 +214,11 @@ export function fundWorkspace(category) {
   return Object.keys(workspaces).find(key => key !== "all" && workspaceContains(key, category)) || "all";
 }
 
-function setMarketNavigation(workspace, context) {
+function setMarketNavigation(workspace) {
   for (const link of byId("fund-market-nav").querySelectorAll("[data-market-category]")) {
     if (link.dataset.marketCategory === workspace) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  byId("fund-market-context").textContent = context;
 }
 
 function renderFund(row, manifest, disclosure, metrics) {
@@ -237,7 +239,7 @@ function renderFund(row, manifest, disclosure, metrics) {
   byId("fund-life-disclosure").hidden = false;
   byId("fund-hero-description").textContent = [row.category, row.company].filter(Boolean).join(" · ");
   context.hidden = false;
-  setMarketNavigation(workspace, [row.code, row.category].filter(Boolean).join(" · "));
+  setMarketNavigation(workspace);
   const facts = byId("fund-head-facts");
   definitions(facts, [
     [managers ? "现任经理" : "基金管理人", managers || row.company || empty],
@@ -553,9 +555,14 @@ function renderStudies(studies, disclosure, emptyText, fundResearch) {
     const group = target.dataset.studies;
     const workspace = fundResearch?.workspace;
     const holdings = fundResearch?.holdings;
+    const documents = fundResearch?.documents || [];
+    const holdingsKind = { "bond-structure": "bonds", holdings: "stocks" }[group];
+    const holdingsCard = holdingsKind && holdingsPanel(holdings, { kind: holdingsKind, workspace, disclosure, documents });
+    const assets = group === "allocation" && fundResearch?.nav
+      ? allocationPanel({ ...fundResearch, disclosure, studies: list }) : null;
     const campisi = group === "attribution" ? campisiPanel(list.find(study => study.id === "pure-attribution")) : null;
-    const card = { allocation: () => fold("查看披露行业构成", industryDisclosureTable(disclosure)),
-      "bond-structure": () => bondDisclosureTable(disclosure),
+    const card = { allocation: () => assets,
+      "bond-structure": () => holdingsCard ? null : bondDisclosureTable(disclosure),
       profile: () => industryDisclosureTable(disclosure),
       industries: () => industryDisclosureTable(disclosure),
       convertibles: () => convertibleWeight(disclosure),
@@ -564,30 +571,38 @@ function renderStudies(studies, disclosure, emptyText, fundResearch) {
         ? fundResearch?.tracking && trackingPanel(fundResearch.tracking, { name: fundResearch?.name, indices: fundResearch?.trackingIndices })
         : allocationShift(disclosure),
       announcements: () => fundResearch && announcementsPanel(fundResearch.documents),
-      funds: () => fundResearch && fundInvestmentsPanel(fundResearch.fundInvestments),
+      funds: () => fundResearch && fundInvestmentsPanel(fundResearch.fundInvestments, { documents }),
+      correlation: () => fundResearch?.nav && correlationsPanel({
+        workspace, row: fundResearch.row, nav: fundResearch.dailyNav, groups: fundResearch.marketGroups,
+        peers: fundResearch.correlations, detailHref: fundResearch.detailHref,
+      }),
     }[group]?.();
-    const holdingsKind = { "bond-structure": "bonds", holdings: "stocks" }[group];
-    const holdingsCard = holdingsKind && holdingsPanel(holdings, { kind: holdingsKind, workspace });
     const tabs = tabsByWorkspace[workspace] || tabsByWorkspace["active-equity"];
     const showWeightSummary = group === "profile";
     const selected = list.filter(study => !(campisi && study.id === "pure-attribution")
+      && !(assets && (study.id === "report-asset-allocation" || study.id === "report-exposure-allocation"
+        || /^(pure|bond|convertible)-allocation/.test(study.id)))
       && (studyGroup(study) === group || (showWeightSummary && study.id === "report-stock-holdings-allocation")
         || (group === "holdings" && ["profile", "industries", "ipo", "rebalancing"].includes(studyGroup(study))
           && !tabs.includes(studyGroup(study)))
         || (group === "bond-structure" && studyGroup(study) === "convertibles")));
     const supplementary = [];
-    if (group === "bond-structure") supplementary.push(fold("查看同期转债配置", convertibleWeight(disclosure)));
+    const peer = group === "correlation" && workspace === "active-equity" && fundResearch?.profile
+      ? peerComparePanel({ snapshot: fundResearch.snapshot, row: fundResearch.row, profile: fundResearch.profile }) : null;
+    let advanced;
     if (group === "bond-structure" && ["mixed-bond", "convertible"].includes(workspace)) {
-      const through = fold("转债穿透", holdingsPanel(holdings, { kind: "convertibles", workspace }));
+      const featureCard = holdingsPanel(holdings, { kind: "convertible-features", workspace, disclosure, documents });
+      advanced = workspace === "convertible" ? featureCard : fold("次要配置：转债高级特征与正股特征", featureCard);
+      const through = fold("转债逐券、正股映射与既有历史资料", holdingsPanel(holdings, { kind: "convertibles", workspace, disclosure, documents }));
       if (through) through.id = "fund-convertibles";
       supplementary.push(through);
     }
-    if (group === "selection" && fundResearch?.nav) {
-      const evaluation = evaluationPanel(fundResearch);
+    if (group === "allocation" && workspace === "mixed-bond" && fundResearch?.nav) {
+      const evaluation = fold("既有五维评价", evaluationPanel(fundResearch));
       if (evaluation) evaluation.id = "fund-evaluation";
       supplementary.push(evaluation);
     }
-    renderStudyCards(target, selected, [campisi, card, holdingsCard, ...supplementary], emptyText || fieldAvailability[group] || missing);
+    renderStudyCards(target, selected, [campisi, peer, card, advanced, holdingsCard, ...supplementary], emptyText || fieldAvailability[group] || missing);
   }
 }
 
@@ -646,7 +661,7 @@ function setupTabs() {
     const anchor = location.hash.slice(1);
     const hash = (anchor || new URLSearchParams(location.search).get("tab") || "").replace(/^(fund|panel)-/, "");
     const name = legacyTabs[hash] || hash;
-    const nestedTabs = { evaluation: "selection", convertibles: "bond-structure", ipo: "holdings" };
+    const nestedTabs = { evaluation: "allocation", convertibles: "bond-structure", ipo: "holdings" };
     const target = byId(`fund-${name}`) || byId(anchor) || byId(`fund-${nestedTabs[name]}`);
     const panel = target?.closest('[role="tabpanel"]');
     select(tabs.find(item => item.getAttribute("aria-controls") === panel?.id) || tabs[0], false);
@@ -672,14 +687,40 @@ function setupTabs() {
   return followHash;
 }
 
+function navReference(row, workspace, groups) {
+  const bondIndices = groups?.["mixed-bond"]?.indices || [];
+  const equityIndices = groups?.["active-equity"]?.indices || [];
+  const equity = equityIndices.find(index => index.code === "000906.SH");
+  const bond = bondIndices.find(index => index.code === "CBA00101.CS");
+  if (workspace === "active-equity" && equity) return { ...equity, name: "中证800 · 统一权益研究基准（非合同基准）" };
+  if (workspace === "convertible") {
+    const index = (groups?.convertible?.indices || []).find(index => index.code === "000832.SH");
+    return index && { ...index, name: "中证转债 · 转债统一研究基准（非合同基准）" };
+  }
+  if (row.category === "混合债券型二级基金" && bond?.points && equity?.points) {
+    const equityDates = new Map(equity.points.map(({ date, value }) => [date, value]));
+    let value = 1;
+    let previous;
+    const points = [];
+    for (const observation of bond.points) {
+      const stock = equityDates.get(observation.date);
+      if (!(stock > 0 && observation.value > 0)) continue;
+      if (previous) value *= .8 * observation.value / previous.bond + .2 * stock / previous.stock;
+      points.push({ date: observation.date, value });
+      previous = { bond: observation.value, stock };
+    }
+    return { name: "80%中债新综合财富(总值)+20%中证800 · 固收+统一研究代理（非合同基准）", points };
+  }
+  return null;
+}
+
 function launch() {
   const url = new URL(location.href);
   const code = (url.searchParams.get("code") || "").trim().toUpperCase();
   const back = safeListUrl(url.searchParams.get("list"), url);
-  byId("back-to-list").href = back.href;
   byId("header-fund-list").href = back.href;
   const originWorkspace = readWorkspace(back.search).workspace;
-  setMarketNavigation(originWorkspace, codePattern.test(code) ? code : "");
+  setMarketNavigation(originWorkspace);
   try {
     document.documentElement.dataset.theme = localStorage.getItem("fund-research-theme") === "dark" ? "dark" : "light";
   } catch { /* The default theme works without storage. */ }
@@ -717,26 +758,36 @@ function launch() {
         profileRoot.hidden = true;
         byId("fund-context").hidden = true;
         byId("fund-head-facts").hidden = true;
-        setMarketNavigation(originWorkspace, code);
+        setMarketNavigation(originWorkspace);
         status(`未找到份额 ${code}。可以返回列表搜索基金名称或代码。`, "empty");
         return;
       }
       disclosure = findDisclosure(snapshot, row);
       const workspace = fundWorkspace(row.category);
-      const marketGroup = snapshot.marketContext?.groups?.[workspace];
+      const marketGroups = snapshot.marketContext?.groups;
+      const marketGroup = marketGroups?.[workspace];
+      const detailHref = other => {
+        if (!codePattern.test(other)) return null;
+        const target = new URL("./fund.html", url);
+        target.searchParams.set("code", other);
+        target.searchParams.set("list", back.pathname.split("/").at(-1) + back.search + back.hash);
+        return target.href;
+      };
       fundResearch = { code: row.code, name: row.name, workspace, company: row.company, managers: disclosure?.managers,
-        selection: marketGroup?.fundSelection, indices: marketGroup?.indices, trackingIndices: marketGroup?.trackingIndices };
+        selection: marketGroup?.fundSelection, indices: marketGroup?.indices, trackingIndices: marketGroup?.trackingIndices,
+        marketGroups, row, detailHref, yieldCurve: marketGroups?.["pure-bond"]?.durationResearch?.yieldCurve };
       const expanded = snapshot.tableContext?.metricsByCode?.[row.code] || {};
       renderFund(row, snapshot.manifest, disclosure, expanded);
       if (!url.searchParams.has("list")) {
         back.searchParams.set("category", workspaces[workspace].route || workspace);
         back.searchParams.set("view", "portfolio");
         back.searchParams.set("navDate", "latest");
-        for (const id of ["back-to-list", "header-fund-list"]) byId(id).href = back.href;
+        byId("header-fund-list").href = back.href;
       }
       followTabHash();
       const summary = byId("fund-performance-research");
-      renderPerformanceResearch(summary, { ...row, ...expanded });
+      const peerOptions = { peers: snapshot.funds?.rows, peerMetrics: snapshot.tableContext?.metricsByCode };
+      renderPerformanceResearch(summary, { ...row, ...expanded }, undefined, peerOptions);
       shown = true;
       if (!row.profile) {
         showProfileText("当前发布版本没有该份额的净值历史可供绘图。", undefined, disclosure, fundResearch);
@@ -748,18 +799,18 @@ function launch() {
       const profile = await loadProfile(snapshot, row.profile, row.code);
       const chart = byId("fund-curve");
       chart.replaceChildren();
-      disposeChart = mountNavChart(chart, profile.nav, profile.navBasis);
       const overviewChart = byId("fund-overview-curve");
       overviewChart.replaceChildren();
-      const series = profile.tracking?.nav;
-      const base = series && Date.parse(series.from + "T00:00:00Z");
-      const daily = Number.isFinite(base) ? series.offsets.map((offset, index) => ({
-        date: new Date(base + offset * 86400000).toISOString().slice(0, 10), value: series.values[index],
-      })) : null;
-      disposeOverview = mountNavChart(overviewChart, daily || profile.nav, profile.navBasis, true);
+      const daily = dailyPoints(profile.navDaily) || dailyPoints(profile.tracking?.nav);
+      const chartNav = daily || profile.nav;
+      const reference = navReference(row, workspace, snapshot.marketContext?.groups);
+      byId("fund-nav-date").textContent = [`基金净值截至 ${row.navDate || empty}`,
+        reference?.points?.length && `比较序列截至 ${reference.points.at(-1).date}`].filter(Boolean).join(" · ");
+      disposeChart = mountNavChart(chart, chartNav, { name: row.name, reference, managers: disclosure?.managers, daily: Boolean(daily) });
+      disposeOverview = mountNavChart(overviewChart, chartNav, { overview: true, daily: Boolean(daily) });
       const metrics = { ...expanded, ...profile.metrics };
       renderMetrics(row, disclosure, metrics);
-      renderPerformanceResearch(summary, { ...row, ...metrics }, profile.nav);
+      renderPerformanceResearch(summary, { ...row, ...metrics, managers: disclosure?.managers }, chartNav, peerOptions);
       const timeline = [[ "净值", row.navDate || empty ], ["资产配置", disclosure?.asOf || fundAssets(row, disclosure).asOf || empty]];
       const quarterly = profile.holdings?.stocks?.quarterly?.[0];
       const full = profile.holdings?.stocks?.full?.find(report => report.scope === "full");
@@ -770,7 +821,8 @@ function launch() {
       timeline.push([modeNames[snapshot.manifest.mode] || "数据版本", snapshot.manifest.releaseId]);
       definitions(byId("fund-dates"), timeline);
       renderRecent(disclosure, profile.holdings);
-      renderStudies(profile.research, disclosure, undefined, { ...fundResearch, nav: profile.nav,
+      renderStudies(profile.research, disclosure, undefined, { ...fundResearch, snapshot, profile, nav: chartNav, dailyNav: daily,
+        correlations: profile.correlations,
         holdings: profile.holdings, documents: profile.documents || profile.manager?.documents, tracking: profile.tracking, evaluation: profile.evaluation,
         fundInvestments: profile.fundInvestments });
       followTabHash();

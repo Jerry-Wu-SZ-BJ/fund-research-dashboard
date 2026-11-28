@@ -66,8 +66,8 @@
 .fund-tracking-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px 16px;
-  margin: 0 0 2px;
+  gap: 5px 18px;
+  margin: 5px 0 9px;
 }
 
 .fund-tracking-legend span {
@@ -78,21 +78,27 @@
 
 .fund-tracking-legend span::before {
   content: "";
-  width: 1rem;
-  height: 2px;
+  width: 15px;
+  height: 3px;
+  border-radius: 2px;
   background: var(--tracking-color);
 }
 
 .fund-tracking-chart {
   display: block;
   width: 100%;
-  height: clamp(160px, 24vh, 260px);
-  font: 12px system-ui, sans-serif;
+  min-width: 700px;
+  height: auto;
+  font: 12px var(--font-body, sans-serif);
   overflow: visible;
 }
 
-.fund-tracking-panel > .fund-tracking-card:first-of-type .fund-tracking-chart {
-  height: clamp(230px, 33vh, 365px);
+.fund-tracking-chart.fund-tracking-daily {
+  min-width: 620px;
+}
+
+.fund-tracking-scroll {
+  overflow-x: auto;
 }
 
 .fund-tracking-chart text {
@@ -200,13 +206,26 @@
 }
 
 .fund-tracking-table-more {
-  margin-top: 5px;
-  padding: 6px 0 0;
+  margin-top: 8px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-raised);
 }
 
 .fund-tracking-table-more summary {
+  padding: 9px 12px;
   color: var(--muted);
   font-size: .85rem;
+}
+
+.fund-tracking-table-more[open] > summary {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fund-tracking-size-grid {
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
 }
 
 .fund-tracking-table-more thead {
@@ -241,6 +260,7 @@
 }
 
 @media (max-width: 520px) {
-  .fund-tracking-chart { font-size: 19px; }
+  .fund-tracking-controls { align-items: start; flex-direction: column; }
+  .fund-tracking-size-grid { grid-template-columns: minmax(0, 1fr); }
   .fund-tracking-metrics > div { padding-inline: 5px; }
 }

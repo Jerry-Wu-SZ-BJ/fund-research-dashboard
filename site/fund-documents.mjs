@@ -88,7 +88,6 @@ export function announcementsPanel(documents) {
   const dates = selectControl("报告年度", [["", "全部年度"], ...years.map(year => [year, year])], params.get("docYear"));
   const queryLabel = element("label", "fund-document-search", "搜索");
   const query = element("input");
-  query.type = "search";
   query.placeholder = "半年报、2025、报告关键词";
   query.setAttribute("aria-label", "搜索公告");
   query.value = params.get("docQuery") || "";

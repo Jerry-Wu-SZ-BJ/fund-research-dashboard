@@ -70,7 +70,7 @@ export function linesChart(ui, series, options = {}) {
     return host;
   }
   const width = options.history ? 1060 : 540, height = options.history ? 265 : 200;
-  const x0 = options.history ? 62 : 52, x1 = width - (options.history ? 150 : 25), y0 = 13, y1 = height - 27;
+  const x0 = options.history ? 62 : 53, x1 = width - (options.history ? 150 : 25), y0 = 13, y1 = height - 26;
   const x = index => x0 + (x1 - x0) * index / (dates.length - 1);
   const shared = scale(usable.flatMap(line => [...line.values.values()]), !options.history);
   const bounds = usable.map(line => options.history ? scale([...line.values.values()]) : shared);
@@ -79,10 +79,13 @@ export function linesChart(ui, series, options = {}) {
   const graphic = svgNode("svg", { viewBox: `0 0 ${width} ${height}`, tabindex: 0, role: "slider",
     "aria-label": options.aria || "指数走势，逐交易日查看", "aria-valuemin": 1, "aria-valuemax": dates.length });
   const formatAxis = options.history ? usable[0].format : value => `${Number((value * 100).toFixed(2))}%`;
-  for (const value of bounds[0].ticks) {
-    graphic.append(svgNode("line", { x1: x0, x2: x1, y1: y(value, 0), y2: y(value, 0), class: Math.abs(value) < 1e-10 ? "zero" : "grid" }),
-      svgNode("text", { x: x0 - 6, y: y(value, 0) + 4, "text-anchor": "end" }, formatAxis(value)));
-  }
+  const yTicks = bounds[0].ticks.map(value => {
+    const ordinate = y(value, 0);
+    const text = svgNode("text", { x: x0 - 6, y: ordinate + 4, "text-anchor": "end" }, formatAxis(value));
+    graphic.append(svgNode("line", { x1: x0, x2: x1, y1: ordinate, y2: ordinate, class: Math.abs(value) < 1e-10 ? "zero" : "grid" }), text);
+    return [ordinate, text];
+  });
+  const xTicks = [];
   if (options.history) {
     usable.slice(1).forEach((line, j) => {
       const i = j + 1;
@@ -93,7 +96,9 @@ export function linesChart(ui, series, options = {}) {
     });
   }
   for (const i of new Set([0, Math.round((dates.length - 1) / 3), Math.round((dates.length - 1) * 2 / 3), dates.length - 1])) {
-    graphic.append(svgNode("text", { x: x(i), y: height - 7, "text-anchor": "middle" }, options.history ? dates[i] : dates[i].slice(5)));
+    const pixel = x(i);
+    const tick = svgNode("text", { x: pixel, y: height - 5, "text-anchor": "middle" }, options.history ? dates[i] : dates[i].slice(5));
+    xTicks.push([pixel, tick]); graphic.append(tick);
   }
   usable.forEach((line, i) => {
     const draw = dates.map((date, index) => line.values.has(date) ? `${x(index).toFixed(2)},${y(line.values.get(date), i).toFixed(2)}` : null).filter(Boolean);
@@ -105,6 +110,13 @@ export function linesChart(ui, series, options = {}) {
   const horizontal = svgNode("line", { x1: x0, x2: x1 });
   const dots = usable.map(line => svgNode("circle", { r: 4, fill: line.color, stroke: "white", "stroke-width": 1.5 }));
   guides.append(vertical, horizontal, ...dots);
+  const dateGuide = svgNode("g", {});
+  const valueGuide = svgNode("g", {});
+  const dateGuideText = svgNode("text", { y: 12, "text-anchor": "middle" });
+  const valueGuideText = svgNode("text", { x: 48, y: 4, "text-anchor": "end" });
+  dateGuide.append(svgNode("rect", { x: -32, y: 0, width: 64, height: 17, rx: 3 }), dateGuideText);
+  valueGuide.append(svgNode("rect", { x: 0, y: -8, width: 51, height: 16, rx: 3 }), valueGuideText);
+  if (!options.history) guides.append(dateGuide, valueGuide);
   graphic.append(guides);
 
   const caption = node("p", "pure-caption", options.history ? null : `${dates[0]} 至 ${dates.at(-1)} · 从起点收盘起累计涨跌`);
@@ -134,7 +146,7 @@ export function linesChart(ui, series, options = {}) {
     vertical.setAttribute("x1", x(index));
     vertical.setAttribute("x2", x(index));
     guides.setAttribute("visibility", active ? "visible" : "hidden");
-    let closest = Infinity, ordinate = y0;
+    let closest = Infinity, ordinate = y0, nearest = -1;
     usable.forEach((line, i) => {
       const value = line.values.get(day);
       figures[i].textContent = line.format(value);
@@ -144,10 +156,20 @@ export function linesChart(ui, series, options = {}) {
       const yy = y(value, i);
       dots[i].setAttribute("cx", x(index)); dots[i].setAttribute("cy", yy);
       const distance = Number.isFinite(pointerY) ? Math.abs(yy - pointerY) : i;
-      if (distance < closest) { closest = distance; ordinate = yy; }
+      if (distance < closest) { closest = distance; ordinate = yy; nearest = i; }
     });
+    dots.forEach((dot, i) => dot.setAttribute("r", i === nearest ? 5.4 : 4));
     horizontal.setAttribute("y1", ordinate);
     horizontal.setAttribute("y2", ordinate);
+    if (!options.history && nearest >= 0) {
+      const pixel = Math.min(x1 - 8, Math.max(x0 + 6, x(index)));
+      dateGuide.setAttribute("transform", `translate(${pixel},179)`);
+      valueGuide.setAttribute("transform", `translate(0,${ordinate})`);
+      dateGuideText.textContent = day.slice(5);
+      valueGuideText.textContent = figures[nearest].textContent;
+      for (const [position, tick] of xTicks) tick.setAttribute("visibility", active && Math.abs(position - pixel) < 54 ? "hidden" : "visible");
+      for (const [position, tick] of yTicks) tick.setAttribute("visibility", active && Math.abs(position - ordinate) < 16 ? "hidden" : "visible");
+    }
     graphic.setAttribute("aria-valuenow", index + 1);
     graphic.setAttribute("aria-valuetext", [day, ...usable.map((line, i) => `${line.name} ${figures[i].textContent}`)].join("，"));
   }
@@ -165,6 +187,7 @@ export function linesChart(ui, series, options = {}) {
   graphic.addEventListener("pointerup", e => { if (drag === e.pointerId) { pointer(e); drag = null; } });
   graphic.addEventListener("pointercancel", () => { drag = null; show(dates.length - 1, false); });
   graphic.addEventListener("pointerleave", () => { if (drag === null) show(dates.length - 1, false); });
+  graphic.addEventListener("focus", () => show(index, true));
   graphic.addEventListener("blur", () => show(dates.length - 1, false));
   graphic.addEventListener("keydown", e => {
     const target = { Home: 0, End: dates.length - 1, ArrowLeft: index - 1, ArrowRight: index + 1, Escape: dates.length - 1 }[e.key];
@@ -301,7 +324,9 @@ function marketDuration(ui, report, group) {
   paired.append(ui.node("p", "pure-caption", "久期越长，利率变动对净值的影响通常越大。数值来自每日净值模型，缺少规模或任一端估算的基金不参与加权。"));
   const verification = disclosure(ui, "历史估算与披露参照相差多少？", "duration-verification");
   const evidence = group.durationResearch?.disclosureEvidence;
-  const validation = (evidence?.periods || []).map(row => ({ ...row, bondN: qty(row.bondN), extendedN: qty(row.extendedN),
+  if (evidence?.periods?.length) verification.querySelector("summary").textContent =
+    `估算与实际披露相差多少？（至 ${evidence.periods.at(-1).date}）`;
+  const validation = (evidence?.periods || []).slice().reverse().map(row => ({ ...row, bondN: qty(row.bondN), extendedN: qty(row.extendedN),
     bondBias: Number.isFinite(row.bondBias) ? `${number(row.bondBias, 3)} 年` : missing,
     extendedBias: Number.isFinite(row.extendedBias) ? `${number(row.extendedBias, 3)} 年` : missing }));
   if (validation.length) verification.append(referenceTable(ui, "历史估算与披露参照",
@@ -338,7 +363,7 @@ function tiedRanks(values) {
 }
 
 function rankCorrelation(rows) {
-  if (rows.length < 2) return null;
+  if (rows.length < 3) return null;
   const rx = tiedRanks(rows.map(row => row.ret)), ry = tiedRanks(rows.map(row => row.duration));
   const center = (rows.length + 1) / 2;
   let xy = 0, xx = 0, yy = 0;
@@ -369,33 +394,39 @@ export function summarizeDurationWindow(window, type, moment, statistic) {
     difference: Number.isFinite(groups[0].duration) && Number.isFinite(groups[4].duration) ? groups[0].duration - groups[4].duration : null };
 }
 
-function bars(ui, results, names, openRow) {
-  const graphic = svgNode("svg", {viewBox: "0 0 1120 270", role: "img", "aria-label": `${names.join("与")}的五组估计久期对比`});
+function bars(ui, results, names, openRow, width) {
+  const w = Math.max(620, Math.min(1120, Math.round(width || 920)));
+  const height = 320, left = 44, right = w - 12, top = 32, bottom = height - 84;
+  const graphic = svgNode("svg", {viewBox: `0 0 ${w} ${height}`, role: "img", "aria-label": `${names.join("与")}的五组估计久期对比`});
   const values = results.flatMap(result => result.groups.map(group => group.duration)).filter(Number.isFinite);
   const range = scale(values.length ? values : [0, 1], true);
-  const y = v => 181 - (v - range.start) * 153 / (range.stop - range.start);
-  graphic.append(svgNode("text", {x: 44, y: 15}, "久期 · 年"));
-  for (const value of range.ticks) graphic.append(svgNode("line", {x1: 44, x2: 1100, y1: y(value), y2: y(value), class: "grid"}),
-    svgNode("text", {x: 36, y: y(value) + 4, "text-anchor": "end"}, number(value, 1)));
+  const tickSize = range.ticks[1] - range.ticks[0];
+  const tickPrecision = Array.from({ length: 6 }, (_, i) => i).find(i => Math.abs(tickSize * 10 ** i - Math.round(tickSize * 10 ** i)) < 1e-7) ?? 5;
+  const y = v => bottom - (v - range.start) * (bottom - top) / (range.stop - range.start);
+  const step = (right - left) / 5, barWidth = Math.min(48, step * .25);
+  graphic.append(svgNode("text", {x: left, y: 14}, "久期 · 年"));
+  for (const value of range.ticks) graphic.append(svgNode("line", {x1: left, x2: right, y1: y(value), y2: y(value), class: "grid"}),
+    svgNode("text", {x: left - 8, y: y(value) + 4, "text-anchor": "end"}, number(value, tickPrecision)));
   for (let i = 0; i < 5; i++) {
-    const center = 44 + (i + .5) * (1100 - 44) / 5;
+    const center = left + (i + .5) * step;
     results.forEach((result, j) => {
-      const group = result.groups[i], value = group.duration, x = center + (j === 0 ? -40 : 4);
-      const label = `${names[j]} · ${group.label} · ${qty(group.rows.length)} 只 · ${number(value, 3)} 年`;
+      const group = result.groups[i], value = group.duration, x = center + (j === 0 ? -barWidth - 4 : 4);
+      const label = `${names[j]} · ${group.label} · ${number(value)} 年 · ${qty(group.rows.length)} 只 · 收益中位数 ${pct(group.ret, 3)}`;
       const button = svgNode("g", {role: "button", tabindex: 0, "aria-label": label});
       const exists = Number.isFinite(value);
+      const position = exists ? Math.min(y(value), y(0)) : y(0);
       button.append(svgNode("title", {}, label),
-        svgNode("rect", { x, y: exists ? Math.min(y(value), y(0)) : y(0), width: 36, rx: 3, height: exists ? Math.abs(y(value) - y(0)) : 0, class: j ? "other" : "main" }),
-        svgNode("text", {x: x + 18, y: (exists ? Math.min(y(value), y(0)) : y(0)) - 7, "text-anchor": "middle", class: "bar-value"}, number(value)),
-        svgNode("rect", {x, y: 20, width: 36, height: 169, fill: "transparent"}));
+        svgNode("rect", { x, y: position, width: barWidth, rx: 3, height: exists ? Math.max(Math.abs(y(value) - y(0)), 1) : 0, class: j ? "other" : "main" }),
+        svgNode("rect", {x: x - 3, y: top - 8, width: barWidth + 6, height: bottom - top + 16, fill: "transparent"}),
+        svgNode("text", {x: x + barWidth / 2, y: Math.max(top - 7, position - 8), "text-anchor": "middle", class: "bar-value"}, number(value)));
       button.addEventListener("click", () => openRow(j, i));
       button.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openRow(j, i); } });
       graphic.append(button);
     });
     const [a, b] = results.map(result => result.groups[i]);
-    graphic.append(svgNode("text", { x: center, y: 207, "text-anchor": "middle" }, groupNames[i]),
-      svgNode("text", { x: center, y: 226, "text-anchor": "middle" }, `主 ${qty(a.rows.length)} 只 ／ 对 ${qty(b.rows.length)} 只`),
-      svgNode("text", { x: center, y: 246, "text-anchor": "middle" }, `${pct(a.ret, 3)} ／ ${pct(b.ret, 3)}`));
+    graphic.append(svgNode("text", { x: center, y: bottom + 24, "text-anchor": "middle", class: "bar-group" }, groupNames[i]),
+      svgNode("text", { x: center, y: bottom + 44, "text-anchor": "middle" }, `主 ${qty(a.rows.length)}只 ／ 对 ${qty(b.rows.length)}只`),
+      svgNode("text", { x: center, y: bottom + 63, "text-anchor": "middle" }, `${pct(a.ret, 3)} ／ ${pct(b.ret, 3)}`));
   }
   const outer = ui.node("div", "pure-duration-bars"); outer.append(graphic);
   return outer;
@@ -403,6 +434,7 @@ function bars(ui, results, names, openRow) {
 
 function twoWindows(ui, research, fundLink) {
   const panel = ui.panel("涨幅靠前的基金久期更长吗");
+  panel.classList.add("pure-window-panel");
   panel.append(ui.node("p", "pure-caption", "两窗口各自按复权净值涨幅分为五组，并排比较久期。"));
   const options = (research.windowOptions || []).map(item => [item.key, item.label]);
   if (options.length < 2) {
@@ -425,19 +457,22 @@ function twoWindows(ui, research, fundLink) {
   const legend = ui.node("div", "pure-window-legend");
   const chart = ui.node("div");
   const quality = disclosure(ui, "样本与计算口径");
+  quality.classList.add("pure-window-quality");
   const qualityTable = ui.node("div");
   quality.append(qualityTable, ui.node("p", "pure-caption", "两个窗口独立选取可比基金并排序。净值或所选久期端点缺失即排除，收益相同的基金保留在同一组。"),
     ui.node("p", "pure-caption", "自然日目标是非交易日时，使用之前最近的估计交易日。收益等于期末复权净值除以期初复权净值减一。秩相关使用同一批有效基金。"));
   const details = disclosure(ui, "基金明细");
+  details.classList.add("pure-window-details");
   const tableFilters = ui.node("div", "pure-detail-options");
   const detailWindow = selector(ui, "窗口", "明细窗口", [["0", "主窗口"], ["1", "对比窗口"]], "0");
   const detailGroup = selector(ui, "分组", "明细涨幅分组", groupNames.map((label, i) => [String(i), label]), "0");
   const tableHost = ui.node("div");
   tableFilters.append(detailWindow.field, detailGroup.field); details.append(tableFilters, tableHost);
   panel.append(controls, dates, summary, legend, chart,
-    ui.node("p", "pure-caption", "每组依次列出主／对窗口只数与收益中位数。点柱形可看该组基金。"), quality, details);
+    ui.node("p", "pure-caption", "每组依次列出主／对窗口只数与收益中位数。相同涨幅不拆组，五组人数可能不等。点柱形可看该组基金。"), quality, details);
 
   let results = [], windows = [], labels = [], page = 0;
+  const drawChart = () => chart.replaceChildren(bars(ui, results, labels, openRow, chart.clientWidth));
   function detailRows() {
     if (!details.open || !results.length) return;
     const side = Number(detailWindow.element.value);
@@ -448,13 +483,17 @@ function twoWindows(ui, research, fundLink) {
       `${labels[side]} · ${windows[side]?.start || missing}—${windows[side]?.end || missing} · ${group.label} · ${qty(group.rows.length)} 只`));
     const rows = group.rows.slice(page * size, (page + 1) * size).map(row => {
       const fund = ui.node("div", "pure-cell-stat");
-      const link = ui.node("a", null, row.name || row.code); link.href = fundLink(row.code);
+      const link = ui.node("a", null, row.name || row.code);
+      const url = new URL(fundLink(row.code), location.href);
+      url.searchParams.set("tab", "alloc");
+      link.href = url.href;
       fund.append(link, ui.node("small", null, row.code));
       return {fund, ret: pct(row.ret, 3), duration: `${number(row.duration, 3)} 年`, type: shortType(row.sector || row.bondType)};
     });
-    tableHost.append(referenceTable(ui, "基金明细", [["fund", "基金"], ["ret", "区间收益"],
+    if (rows.length) tableHost.append(referenceTable(ui, "基金明细", [["fund", "基金"], ["ret", "区间收益"],
       ["duration", `${moment.element.value === "final" ? "期末" : "期初"}久期`], ["type", "类型"]], rows));
-    const pagination = ui.node("div", "pure-detail-options");
+    else tableHost.append(ui.node("p", "pure-caption", "本组没有可比基金。"));
+    const pagination = ui.node("div", "pure-window-paging");
     const previous = chip(ui, "上一页"), next = chip(ui, "下一页");
     previous.disabled = page === 0; next.disabled = page + 1 >= pages;
     previous.addEventListener("click", () => { page--; detailRows(); });
@@ -477,116 +516,272 @@ function twoWindows(ui, research, fundLink) {
     dates.replaceChildren(...results.map((result, i) => {
       const line = ui.node("div");
       line.append(ui.node("strong", null, labels[i]), ui.node("span", null, windows[i] ?
-        `${windows[i].start} → ${windows[i].end} · ${qty(windows[i].tradingIntervals)} 个交易日区间 · 可比 ${qty(result.n)} / ${qty(result.total)} 只` : "无可比窗口"));
+        `${windows[i].start} → ${windows[i].end} · ${qty(windows[i].tradingIntervals)}个交易日区间 · 可比 ${qty(result.n)} / ${qty(result.total)}只${basis.element.value === "calendar" && windows[i].requestedStart && windows[i].requestedStart !== windows[i].start ? ` · 自然日目标 ${windows[i].requestedStart}` : ""}` : "无可比窗口"));
       return line;
     }));
     summary.replaceChildren(...results.map((row, i) => {
       const section = ui.node("section", i ? "other" : "main");
       const leaders = ui.node("p");
-      leaders.append("涨幅前列　", ui.node("strong", "pure-leader", `${number(row.groups[0].duration, 3)}年`),
-        "　 涨幅末列 ", ui.node("b", null, `${number(row.groups[4].duration, 3)}年`));
+      const trailing = ui.node("span", null, "涨幅末列 ");
+      trailing.append(ui.node("b", null, `${number(row.groups[4].duration, 3)}年`));
+      leaders.append("涨幅前列", ui.node("strong", "pure-leader", `${number(row.groups[0].duration, 3)}年`), trailing);
       section.append(ui.node("h4", null, labels[i]), leaders, ui.node("small", null,
         `${typeLabel}久期${statLabel} · 首尾差 ${number(row.difference, 3)}年 · 秩相关 ${number(row.rho, 3)}`));
       return section;
     }));
     legend.replaceChildren(...results.map((result, i) =>
       ui.node("span", i ? "other" : "main", `${labels[i]} · ${qty(result.n)}只`)));
-    chart.replaceChildren(bars(ui, results, labels, openRow));
-    qualityTable.replaceChildren(referenceTable(ui, "样本与计算口径",
-      [["window", "窗口"], ["total", "候选"], ["noStart", "缺期初净值"], ["noEnd", "缺期末净值"], ["returnN", "收益可比"],
-        ["noDuration", "缺所选久期"], ["valid", "有效"]],
-      results.map((row, i) => ({window: labels[i], total: qty(row.total), noStart: qty(row.missStart), noEnd: qty(row.missEnd),
-        returnN: qty(row.returnN), noDuration: qty(row.missDuration), valid: qty(row.n)}))));
+    drawChart();
+    qualityTable.replaceChildren(...results.map((row, i) => {
+      const line = ui.node("p");
+      line.append(ui.node("b", null, labels[i]), `：所选类型 ${qty(row.total)}只。起点净值缺失 ${qty(row.missStart)}只、终点净值缺失 ${qty(row.missEnd)}只（可能重叠）。净值两端齐全 ${qty(row.returnN)}只，其中所选时点久期缺失 ${qty(row.missDuration)}只，最终可比 ${qty(row.n)}只。`);
+      return line;
+    }));
     page = 0; detailRows();
   }
   controls.addEventListener("change", update);
   tableFilters.addEventListener("change", () => { page = 0; detailRows(); });
   details.addEventListener("toggle", detailRows);
   update();
+  if (typeof ResizeObserver === "function") {
+    let lastWidth = chart.clientWidth;
+    const chartObserver = new ResizeObserver(() => {
+      const width = chart.clientWidth;
+      if (!chart.isConnected) { chartObserver.disconnect(); return; }
+      if (width > 0 && Math.abs(lastWidth - width) > 8) { lastWidth = width; drawChart(); }
+    });
+    chartObserver.observe(chart);
+  }
   return panel;
+}
+
+function durationHistoryGraphic(series, from, to, width) {
+  const height = 290, left = 43, right = width - (width < 600 ? 104 : 136), top = 29, bottom = height - 29;
+  const first = Date.parse(from), last = Date.parse(to);
+  const x = t => left + (t - first) / (last - first || 1) * (right - left);
+  const rows = series.map(line => ({ ...line, points: line.points.filter(p => p.date >= from && p.date <= to) }));
+  const axes = [
+    { key: "duration", label: "久期（年）", color: "#9c7642", labelX: left, textX: left - 6, align: "end", labelAlign: "start", digits: 2 },
+    { key: "yield", label: "10Y（%）↓", color: "#b35342", labelX: right + 7, textX: right + 8, align: "start", labelAlign: "start", digits: 2 },
+    { key: "spread", label: "利差（bp）↑", color: "#527fa1", labelX: width - 2, textX: width - 2, align: "end", labelAlign: "end", digits: 0 },
+  ];
+  for (const axis of axes) {
+    const values = rows.filter(line => line.axis === axis.key).flatMap(line => line.points.map(p => p.value));
+    if (!values.length) continue;
+    const low = Math.min(...values), high = Math.max(...values);
+    const pad = (high - low) * .08 || .1;
+    axis.low = axis.key === "duration" ? Math.max(0, low - pad) : low - pad;
+    axis.high = high + pad;
+  }
+  const axisMap = new Map(axes.map(axis => [axis.key, axis]));
+  const y = (value, key) => {
+    const { low, high } = axisMap.get(key);
+    const amount = (value - low) / (high - low || 1);
+    return top + (key === "yield" ? amount : 1 - amount) * (bottom - top);
+  };
+  const svg = svgNode("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", tabindex: 0,
+    "aria-label": "聚合久期、反向10年国债收益率及10Y减1Y期限利差。左右方向键查看日期",
+    "data-range-start": from, "data-range-end": to, "data-yield-axis": "reversed" });
+  for (const axis of axes) svg.append(svgNode("text", { x: axis.labelX, y: 12, "text-anchor": axis.labelAlign, fill: axis.color }, axis.label));
+  for (let i = 0; i <= 4; i++) {
+    const fraction = i / 4, level = top + fraction * (bottom - top);
+    svg.append(svgNode("line", { x1: left, x2: right, y1: level, y2: level, class: "grid" }));
+    for (const axis of axes) {
+      const amount = axis.key === "yield" ? fraction : 1 - fraction;
+      const value = axis.low + (axis.high - axis.low) * amount;
+      svg.append(svgNode("text", { x: axis.textX, y: level + 4, "text-anchor": axis.align,
+        fill: axis.key === "duration" ? "#81786b" : axis.color }, number(value, axis.digits)));
+    }
+  }
+  for (const line of rows) {
+    let previous = null;
+    const points = line.points.map(p => {
+      const time = Date.parse(p.date);
+      const command = previous == null || time - previous > 12 * 86400000 ? "M" : "L";
+      previous = time;
+      return `${command}${x(time).toFixed(2)},${y(p.value, line.axis).toFixed(2)}`;
+    }).join(" ");
+    const attrs = { d: points, fill: "none", stroke: line.color, "stroke-width": line.axis === "duration" ? 2.3 : 1.8 };
+    if (line.dash) attrs["stroke-dasharray"] = line.dash;
+    svg.append(svgNode("path", attrs));
+  }
+  const ticks = width < 600 ? 2 : 4;
+  for (let i = 0; i <= ticks; i++) {
+    const t = first + (last - first) * i / ticks;
+    svg.append(svgNode("text", { x: x(t), y: height - 7, "text-anchor": i === 0 ? "start" : i === ticks ? "end" : "middle" }, new Date(t).toISOString().slice(0, 10)));
+  }
+  const cursor = svgNode("line", { x1: left, x2: left, y1: top, y2: bottom, stroke: "#8a99a8", "stroke-dasharray": "3 3" });
+  svg.append(cursor);
+  return { svg, cursor, x, timeAt: pixel => first + (pixel - left) / (right - left) * (last - first) };
 }
 
 function historicalDuration(ui, research) {
   const panel = ui.panel("走势对照：聚合久期、10Y 国债与10Y−1Y期限利差");
+  panel.classList.add("pure-history-panel");
+  const clean = rows => rows.filter(p => p.date && p.date <= research.asOf && Number.isFinite(p.value)).sort((a, b) => a.date.localeCompare(b.date));
+  const yields = research.yieldCurve?.points || [];
+  const yieldPoints = key => clean(yields.map(p => ({ date: p.date, value: p[key] })));
   const series = [
-    {name: "聚合估计久期中位数", color: "#4a7778", format: n => `${number(n, 2)} 年`,
-      points: (research.history || []).map(p => ({date: p.date, value: p.median ?? p.value}))},
-    {name: "10Y国债收益率（反向）", color: "#9b6455", format: n => `${number(-n, 3)}%`,
-      points: (research.yieldCurve?.points || []).map(p => ({date: p.date, value: Number.isFinite(p.tenYear) ? -p.tenYear : null}))},
-    {name: "10Y−1Y期限利差", color: "#ae904f", format: n => `${number(n)} bp`,
-      points: (research.yieldCurve?.points || []).map(p => ({date: p.date, value: p.spreadBp}))},
-    {name: "10Y−2Y期限利差", color: "#746889", format: n => `${number(n)} bp`,
-      points: (research.yieldCurve?.points || []).map(p => ({date: p.date, value: p.spread2Bp}))},
+    { name: "聚合估计久期中位数", axis: "duration", color: "#9c7642", unit: "年", points: clean((research.history || []).map(p => ({ ...p, value: p.median ?? p.value }))) },
+    { name: "10Y国债收益率（反向）", axis: "yield", color: "#b35342", unit: "%", points: yieldPoints("tenYear") },
+    { name: "10Y−1Y期限利差", axis: "spread", color: "#527fa1", unit: "bp", dash: "7 3 2 3", points: yieldPoints("spreadBp") },
+    { name: "10Y−2Y期限利差", axis: "spread", color: "#8a6dad", unit: "bp", dash: "6 4", points: yieldPoints("spread2Bp") },
   ];
-  const dates = [...new Set(series.flatMap(line => line.points.filter(p => p.date && Number.isFinite(p.value)).map(p => p.date)))].sort();
+  const model = series[0].points;
+  const dates = model.length ? [...new Set(series.flatMap(line => line.points.filter(p => p.date >= model[0].date).map(p => p.date)))].sort() : [];
   if (dates.length < 2) {
-    panel.append(ui.node("p", "pure-caption", "暂无可核验的历史序列。"));
+    panel.append(ui.node("p", "pure-caption", "暂无有效日频久期。"));
     return panel;
   }
-  const top = ui.node("div", "pure-history-controls");
-  const dateLabels = ui.node("div", "pure-detail-options");
-  const periods = ui.node("div", "pure-history-buttons");
+  const last = dates.length - 1;
+  const maps = series.map(line => new Map(line.points.map(p => [p.date, p])));
+  const heading = ui.node("div", "pure-history-heading");
+  const range = selector(ui, null, "市场走势区间", [["all", "可得历史"], ["custom", "自选区间"], ["12", "近1年"], ["6", "近6月"], ["3", "近3月"]], "all").element;
+  heading.append(panel.querySelector("h3"), range);
   const toggles = ui.node("div", "pure-history-toggles");
-  const graphic = ui.node("div");
-  const dragTrack = ui.node("div", "pure-history-sliders");
-  const enabled = new Set([0, 1, 2]);
-  const left = ui.node("input"), right = ui.node("input");
-  const sliderLeft = ui.node("input"), sliderRight = ui.node("input");
-  for (const [element, aria] of [[left, "走势区间起点"], [right, "走势区间终点"]]) {
-    element.type = "date"; element.min = dates[0]; element.max = dates.at(-1);
-    element.setAttribute("aria-label", aria);
+  toggles.setAttribute("aria-label", "走势曲线开关");
+  const chart = ui.node("div", "pure-history-plot");
+  const readout = ui.node("div", "pure-history-readout");
+  readout.setAttribute("role", "status");
+  readout.setAttribute("aria-live", "off");
+  const navigator = ui.node("div", "pure-history-nav");
+  const overview = ui.node("div", "pure-history-overview");
+  overview.setAttribute("aria-hidden", "true");
+  const sliderRow = ui.node("div", "pure-history-sliders");
+  const startSlider = ui.node("input"), endSlider = ui.node("input");
+  for (const [element, name] of [[startSlider, "拖动起始日期"], [endSlider, "拖动结束日期"]]) {
+    Object.assign(element, { type: "range", min: "0", max: String(last) });
+    element.setAttribute("aria-label", name);
   }
-  for (const [element, name] of [[sliderLeft, "拖动走势区间起点"], [sliderRight, "拖动走势区间终点"]]) {
-    element.type = "range"; element.min = "0"; element.max = dates.length - 1; element.setAttribute("aria-label", name);
+  sliderRow.append(startSlider, endSlider);
+  navigator.append(overview, sliderRow);
+  const dateFields = ui.node("div", "pure-history-dates");
+  const startDate = ui.node("input"), endDate = ui.node("input");
+  for (const [element, label] of [[startDate, "开始"], [endDate, "结束"]]) {
+    const field = ui.node("label", null, label);
+    Object.assign(element, { type: "date", min: dates[0], max: dates[last] });
+    field.append(element);
+    if (label === "结束") dateFields.append(ui.node("span", null, "—"));
+    dateFields.append(field);
   }
   const reset = chip(ui, "重置区间");
-  dateLabels.append("观察区间", left, " 至 ", right, reset);
-  dragTrack.append(sliderLeft, sliderRight);
-  top.append(periods, dateLabels, toggles);
-  panel.append(ui.node("p", "pure-caption", "国债收益率轴反向显示。点击图例可切换序列，拖动下方手柄可以缩放观察区间。"),
-    top, graphic, dragTrack);
-  let a = 0, b = dates.length - 1;
+  dateFields.append(reset);
+  const coverage = ui.node("p", "pure-history-coverage",
+    `日频久期：${model[0].date}—${model.at(-1).date}。国债：${series[1].points[0]?.date ?? missing}—${series[1].points.at(-1)?.date ?? missing}。聚合使用当日有效基金，每个产品一票。`);
+  const spreadCoverage = ui.node("span", null,
+    ` 10Y−2Y：${series[3].points[0]?.date ?? missing}—${series[3].points.at(-1)?.date ?? missing}。`);
+  coverage.append(spreadCoverage);
+  panel.append(heading, toggles, chart, readout, navigator, dateFields, coverage);
+
+  const times = dates.map(date => Date.parse(date));
+  const min = Math.min(...model.map(p => p.value)), max = Math.max(...model.map(p => p.value));
+  const spark = svgNode("svg", { viewBox: "0 0 900 42", preserveAspectRatio: "none" });
+  const path = model.map((p, i) => `${i ? "L" : "M"}${((Date.parse(p.date) - times[0]) / (times[last] - times[0]) * 900).toFixed(2)},${(38 - (p.value - min) / (max - min || 1) * 34).toFixed(2)}`).join(" ");
+  spark.append(svgNode("path", { d: path, fill: "none", stroke: "#b9a17c", "stroke-width": 1 }));
+  overview.append(spark);
+
+  let left = 0, right = last, position = last;
+  const visible = new Set([0, 1, 2]);
   function paint() {
-    left.value = dates[a]; right.value = dates[b];
-    sliderLeft.value = a; sliderRight.value = b;
-    graphic.replaceChildren(linesChart(ui, series.filter((_, i) => enabled.has(i)).map(line => ({
-      ...line, points: line.points.filter(point => point.date >= dates[a] && point.date <= dates[b]),
-    })), {history: true, aria: "聚合久期、反向10年国债收益率及期限利差，左右方向键查看日期"}));
-  }
-  function selectRange(months) {
-    const end = new Date(`${dates.at(-1)}T00:00:00Z`);
-    const day = end.getUTCDate();
-    end.setUTCDate(1);
-    end.setUTCMonth(end.getUTCMonth() - months);
-    const last = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
-    end.setUTCDate(Math.min(day, last));
-    const anchor = end.toISOString().slice(0, 10);
-    a = months ? Math.max(0, dates.findIndex(date => date >= anchor)) : 0;
-    b = dates.length - 1;
-    paint();
-  }
-  for (const [months, label] of [[0, "可得历史"], [12, "1年"], [6, "6月"], [3, "3月"]]) {
-    const button = chip(ui, label);
-    button.addEventListener("click", () => selectRange(months));
-    periods.append(button);
+    startDate.value = dates[left];
+    endDate.value = dates[right];
+    startSlider.value = left;
+    endSlider.value = right;
+    spreadCoverage.hidden = !visible.has(3);
+    sliderRow.style.setProperty("--history-left", `${left / last * 100}%`);
+    sliderRow.style.setProperty("--history-right", `${(1 - right / last) * 100}%`);
+    const options = series.filter((_, i) => visible.has(i));
+    const geometry = durationHistoryGraphic(options, dates[left], dates[right], Math.max(340, Math.min(1400, Math.round(chart.clientWidth || 900))));
+    const { svg, cursor, x, timeAt } = geometry;
+    function show(index) {
+      position = Math.max(left, Math.min(right, index));
+      const day = dates[position], pixel = x(times[position]);
+      cursor.setAttribute("x1", pixel); cursor.setAttribute("x2", pixel);
+      readout.replaceChildren(ui.node("b", null, day));
+      series.forEach((line, i) => {
+        if (!visible.has(i)) return;
+        const point = maps[i].get(day);
+        const entry = ui.node("span");
+        const mark = ui.node("i");
+        mark.style.background = line.color;
+        entry.append(mark, `${line.name}：`, ui.node("strong", null,
+          point ? `${number(point.value, line.axis === "spread" ? 1 : 2)}${line.unit}` : "当日无值"));
+        if (line.axis === "duration" && Number.isFinite(point?.n)) entry.append(` · ${qty(point.n)}只`);
+        readout.append(entry);
+      });
+    }
+    svg.addEventListener("pointermove", event => {
+      const matrix = svg.getScreenCTM();
+      if (!matrix) return;
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+      const t = timeAt(point.x);
+      let low = left, high = right;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (times[middle] < t) low = middle + 1; else high = middle;
+      }
+      if (low > left && Math.abs(times[low - 1] - t) < Math.abs(times[low] - t)) low--;
+      show(low);
+    });
+    svg.addEventListener("keydown", event => {
+      const index = { Home: left, End: right, ArrowLeft: position - 1, ArrowRight: position + 1 }[event.key];
+      if (index === undefined) return;
+      event.preventDefault(); show(index);
+    });
+    chart.replaceChildren(svg);
+    show(position);
   }
   series.forEach((line, i) => {
-    const toggle = chip(ui, line.name);
-    toggle.style.setProperty("--index-color", line.color);
-    toggle.disabled = line.points.filter(point => Number.isFinite(point.value)).length < 2;
-    toggle.setAttribute("aria-pressed", String(enabled.has(i) && !toggle.disabled));
-    toggle.addEventListener("click", () => {
-      if (enabled.has(i)) enabled.delete(i); else enabled.add(i);
-      toggle.setAttribute("aria-pressed", String(enabled.has(i))); paint();
+    const button = chip(ui, line.name);
+    const mark = ui.node("i");
+    mark.style.borderTop = `2px ${line.dash ? "dashed" : "solid"} ${line.color}`;
+    button.prepend(mark);
+    button.setAttribute("aria-pressed", String(visible.has(i)));
+    button.addEventListener("click", () => {
+      if (visible.has(i)) visible.delete(i); else visible.add(i);
+      button.setAttribute("aria-pressed", String(visible.has(i))); paint();
     });
-    toggles.append(toggle);
+    toggles.append(button);
   });
-  reset.addEventListener("click", () => selectRange(0));
-  left.addEventListener("change", () => { const index = dates.findIndex(d => d >= left.value); a = Math.min(b - 1, Math.max(0, index)); paint(); });
-  right.addEventListener("change", () => { const index = dates.findLastIndex(d => d <= right.value); b = Math.max(a + 1, index); paint(); });
-  sliderLeft.addEventListener("input", () => { a = Math.min(b - 1, Number(sliderLeft.value)); paint(); });
-  sliderRight.addEventListener("input", () => { b = Math.max(a + 1, Number(sliderRight.value)); paint(); });
-  selectRange(0);
+  startSlider.addEventListener("input", () => { left = Math.min(right - 1, startSlider.valueAsNumber); range.value = "custom"; paint(); });
+  endSlider.addEventListener("input", () => { right = Math.max(left + 1, endSlider.valueAsNumber); range.value = "custom"; paint(); });
+  startDate.addEventListener("change", () => {
+    if (!startDate.value) return;
+    left = Math.min(right - 1, Math.max(0, dates.findIndex(d => d >= startDate.value)));
+    range.value = "custom"; paint();
+  });
+  endDate.addEventListener("change", () => {
+    if (!endDate.value) return;
+    right = Math.max(left + 1, dates.findLastIndex(d => d <= endDate.value));
+    range.value = "custom"; paint();
+  });
+  function selectRange() {
+    if (range.value === "custom") return;
+    left = 0;
+    if (range.value !== "all") {
+      const boundary = new Date(times[last]);
+      const day = boundary.getUTCDate();
+      boundary.setUTCDate(1);
+      boundary.setUTCMonth(boundary.getUTCMonth() - Number(range.value));
+      const monthEnd = new Date(Date.UTC(boundary.getUTCFullYear(), boundary.getUTCMonth() + 1, 0)).getUTCDate();
+      boundary.setUTCDate(Math.min(day, monthEnd));
+      left = Math.max(0, dates.findIndex(date => date >= boundary.toISOString().slice(0, 10)));
+    }
+    right = last;
+    position = right;
+    paint();
+  }
+  range.addEventListener("change", selectRange);
+  reset.addEventListener("click", () => { range.value = "all"; selectRange(); });
+  paint();
+  if (typeof ResizeObserver === "function") {
+    let width = chart.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (!chart.isConnected) { observer.disconnect(); return; }
+      if (chart.clientWidth > 0 && Math.abs(chart.clientWidth - width) > 5) { width = chart.clientWidth; paint(); }
+    });
+    observer.observe(chart);
+  }
   return panel;
 }
 
@@ -608,8 +803,12 @@ function durationResearch(ui, group, fundLink) {
     fact(ui, "10年期国债收益率", number(rate?.tenYear, 4), "%", yieldCurve?.asOf),
     fact(ui, "10年−1年期限利差", number(rate?.spreadBp), "bp", yieldCurve?.asOf));
   const scope = disclosure(ui, "基金覆盖与规模范围");
-  scope.append(ui.node("p", "pure-caption", `模型范围 ${qty(coverage?.total)} 只 · 同日有效 ${qty(coverage?.current)} 只 · 较早日期 ${qty(coverage?.stale)} 只 · 暂无估计 ${qty(coverage?.missing)} 只。`),
-    ui.node("p", "pure-caption", `${research.model || ""}。每产品使用一个代表份额。各子类净资产按同一报告期汇总。`));
+  const coverageFacts = ui.node("div", "pure-coverage-facts");
+  coverageFacts.append(fact(ui, "纯债组合", qty(coverage?.total), "只"),
+    fact(ui, `${assets?.asOf || missing} 披露规模 · ${qty(assets?.reported)}只`, Number.isFinite(assets?.assetsCny) ? number(assets.assetsCny / 1e12) : missing, "万亿元"),
+    fact(ui, "日频久期可用", qty(coverage?.available), "只"),
+    fact(ui, `久期至 ${research.asOf || missing}`, qty(coverage?.current), "只"));
+  scope.append(coverageFacts);
   const structure = ui.panel("市场规模与分类结构");
   const groups = assets?.groups || [];
   const sum = groups.reduce((total, row) => total + (row.assetsCny || 0), 0);

@@ -1,0 +1,49 @@
+.fund-peer-compare { display: grid; gap: 8px; }
+.fund-peer-output > h4 { margin: 0 0 10px; font-size: 15px; }
+.fund-peer-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+.fund-peer-compare > .fund-peer-controls { margin: 0; }
+.fund-peer-compare > .fund-peer-controls h3 { margin: 0; }
+.fund-peer-selected { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 5px; }
+.fund-peer-selected span { color: var(--muted); }
+.fund-peer-selected button { margin-inline-start: auto; min-height: 32px; }
+.fund-peer-selection { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); scroll-margin-top: 145px; }
+.fund-peer-selection > h4 { margin: 5px 0 8px; }
+.fund-peer-controls h4 { margin: 0; }
+.fund-peer-controls select { min-height: 32px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--ink); }
+.fund-peer-portrait > p { margin-block: 4px; color: var(--muted); }
+.fund-peer-portrait-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 10px 0; }
+.fund-peer-feature { min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
+.fund-peer-feature h4 { margin: 0 0 5px; font-size: 16px; }
+.fund-peer-feature figcaption p { margin: 0; color: var(--muted); font-size: 11px; }
+.fund-peer-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 9px 0 8px; font-size: 12px; }
+.fund-peer-legend i { display: inline-block; width: 13px; height: 3px; margin-inline-end: 6px; vertical-align: 2px; }
+.fund-peer-axis { display: flex; justify-content: space-between; margin: 0 89px 8px 118px; font-size: 10px; color: var(--muted); }
+.fund-peer-bar-row { display: grid; grid-template-columns: minmax(90px, 125px) minmax(0, 1fr); align-items: center; gap: 10px; min-height: 36px; margin: 3px 0; }
+.fund-peer-bar-row strong { font-size: 12px; line-height: 1.4; font-weight: 500; }
+.fund-peer-bar-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(60px, 85px); align-items: center; gap: 8px; height: 17px; }
+.fund-peer-bar-line span { display: block; height: 10px; background: var(--surface-raised); }
+.fund-peer-bar-line i { display: block; height: 100%; }
+.fund-peer-bar-line small { color: var(--muted); font-size: 10px; text-align: right; }
+.fund-peer-distance { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 10px 14px; margin: 12px 0; border: 1px solid var(--line); background: var(--surface-raised); }
+.fund-peer-distance strong { font-size: 17px; }
+.fund-peer-distance p { margin: 0; color: var(--muted); }
+.fund-peer-names { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.fund-peer-names small { margin-inline-start: 6px; color: var(--muted); font-weight: 400; }
+.fund-peer-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.fund-peer-metrics > div { display: grid; align-content: start; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; }
+.fund-peer-metrics span, .fund-peer-metrics small { color: var(--muted); }
+.fund-peer-metrics strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+.fund-peer-plot svg { display: block; width: 100%; height: min(280px, 44vw); min-height: 145px; touch-action: pan-y; }
+.fund-peer-plot svg text { fill: var(--muted); font-size: 12px; }
+.fund-peer-gridline { stroke: var(--line); }
+.fund-peer-marker { stroke: var(--muted); stroke-dasharray: 3 3; }
+.fund-peer-hover { margin: 4px 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .fund-peer-portrait-grid { grid-template-columns: 1fr; }
+  .fund-peer-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .fund-peer-feature { padding: 10px; }
+  .fund-peer-bar-row { grid-template-columns: minmax(80px, 95px) minmax(0, 1fr); }
+  .fund-peer-metrics > div { padding: 7px; }
+}

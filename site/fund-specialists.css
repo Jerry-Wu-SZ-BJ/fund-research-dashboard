@@ -1,0 +1,374 @@
+.fund-specialist-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.fund-disclosed-card {
+  min-width: 0;
+}
+
+.fund-content .fund-disclosed-card {
+  padding: 16px;
+}
+
+.fund-content .fund-bond-specialist {
+  padding: 20px;
+}
+
+.fund-disclosed-card h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.fund-bond-specialist h3 {
+  margin-bottom: 12px;
+}
+
+.fund-disclosed-split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.fund-disclosed-holding-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.fund-report-switch,
+.fund-stock-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.fund-report-switch .button {
+  min-height: 34px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.fund-report-switch .button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--teal);
+  border-color: var(--teal);
+}
+
+.fund-bond-switch .button[aria-pressed="true"] {
+  color: #6c5030;
+  background: #f1ece4;
+  border-color: #b49a78;
+}
+
+.fund-disclosed-card label.field {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin: 3px 10px 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fund-disclosed-card label.field select {
+  min-width: 10em;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 7px;
+  color: var(--ink);
+  font: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+
+.fund-disclosed-card .fund-holdings-table {
+  width: 100%;
+  font-size: 12px;
+}
+
+.fund-disclosed-card .fund-holdings-table th,
+.fund-disclosed-card .fund-holdings-table td {
+  padding: 6px 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fund-disclosed-card .fund-holdings-table :is(th, td):first-child {
+  text-align: left;
+}
+
+.fund-disclosed-card .fund-bond-position-table :is(th, td) {
+  padding: 9px 10px;
+}
+
+.fund-disclosed-card .fund-bond-position-table :is(th, td):nth-child(-n+3) {
+  text-align: left;
+}
+
+.fund-bond-position-scroll {
+  max-height: 430px;
+}
+
+.fund-bond-position-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.fund-disclosed-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-block: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fund-disclosed-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fund-disclosed-legend span::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--holding-color);
+}
+
+.fund-disclosed-stack {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  overflow: visible;
+}
+
+.fund-disclosed-stack text,
+.fund-stock-series svg text {
+  fill: var(--muted);
+  font: 11px var(--font-body, sans-serif);
+}
+
+.fund-holding-valuation {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 9px;
+}
+
+.fund-holding-valuation div {
+  min-width: 0;
+  padding: 9px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.fund-holding-valuation dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fund-holding-valuation dd {
+  margin-top: 4px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.fund-stock-toolbar {
+  justify-content: space-between;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+}
+
+.fund-stock-period {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  align-items: start;
+}
+
+.fund-stock-period h3,
+.fund-stock-period p {
+  margin: 0;
+}
+
+.fund-stock-period label.field {
+  margin: 0;
+}
+
+.fund-stock-changes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0 11px;
+}
+
+.fund-stock-changes > div {
+  min-width: 0;
+  max-height: 15rem;
+  overflow: auto;
+  padding: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+
+.fund-stock-changes p {
+  margin-top: 5px;
+}
+
+.fund-stock-changes .fund-holding-link {
+  margin: 3px 4px 0 0;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.fund-holding-link {
+  color: var(--teal);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.fund-holding-link small {
+  display: block;
+  font-size: 10px;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.fund-stock-tag {
+  white-space: nowrap;
+  padding: 2px 5px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.fund-stock-tag.entered {
+  color: var(--teal);
+  background: var(--teal-soft);
+}
+
+.fund-stock-full-table {
+  max-height: 36rem;
+}
+
+.fund-stock-full-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.fund-stock-series {
+  overflow-x: auto;
+}
+
+.fund-stock-series svg {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+}
+
+.fund-stock-matrix thead th,
+.fund-stock-matrix tbody td {
+  min-width: 4.7em;
+  text-align: center;
+}
+
+.fund-stock-matrix tbody th {
+  min-width: 8em;
+  text-align: left;
+}
+
+#fund-performance-research :is(.fund-performance-periods, .fund-performance-tenure, .fund-performance-monthly) {
+  grid-column: 1 / -1;
+}
+
+.fund-annual-scroll {
+  overflow-x: auto;
+}
+
+.fund-annual-scroll svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.fund-annual-scroll svg text {
+  fill: var(--muted);
+  font: 12px var(--font-body, sans-serif);
+}
+
+.fund-peer-bar {
+  display: inline-grid;
+  position: relative;
+  min-width: 6em;
+  padding: 2px 5px;
+}
+
+.fund-peer-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--teal-soft);
+}
+
+.fund-peer-bar span {
+  position: relative;
+}
+
+.fund-month-value {
+  display: inline-block;
+  min-width: 4.6em;
+  padding: 2px 4px;
+  color: var(--muted);
+  border-radius: 2px;
+}
+
+.fund-month-value.rising {
+  color: #a6292c;
+  background: #f6e7df;
+}
+
+.fund-month-value.falling {
+  color: #347466;
+  background: #e6efea;
+}
+
+@media (max-width: 1149px) {
+  .fund-disclosed-split:not(.fund-disclosed-holding-pair) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 899px) {
+  .fund-disclosed-holding-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fund-holding-valuation {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .fund-content .fund-disclosed-card {
+    padding: 12px;
+  }
+  .fund-stock-changes,
+  .fund-holding-valuation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

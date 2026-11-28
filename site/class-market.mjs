@@ -17,7 +17,9 @@ function monthStart(day, months) {
 export function indexInterval(index, start, end) {
   const observations = (index.points ?? []).filter(point => validDate(point?.date) && point.date >= start && point.date <= end
     && Number.isFinite(point.value) && point.value > 0).sort((a, b) => a.date.localeCompare(b.date));
-  if (observations.length < 2) return { name: index.name, kind: index.kind, count: observations.length, points: [] };
+  const base = { name: index.name, code: index.code, kind: index.kind, count: observations.length,
+    start: observations[0]?.date, end: observations.at(-1)?.date };
+  if (observations.length < 2) return { ...base, points: [] };
   const first = observations[0];
   const last = observations.at(-1);
   let high = first.value;
@@ -27,8 +29,7 @@ export function indexInterval(index, start, end) {
     drawdown = Math.min(drawdown, value / high - 1);
   }
   return {
-    name: index.name, kind: index.kind, start: first.date, end: last.date,
-    count: observations.length, change: last.value / first.value - 1, drawdown,
+    ...base, change: last.value / first.value - 1, drawdown,
     points: observations.map(({ date, value }) => ({ date, value: value / first.value * 100 })),
   };
 }
@@ -37,14 +38,126 @@ function indexedDateInput(node, label, value, min, max) {
   const field = node("label", "index-date-field", label);
   const input = node("input");
   Object.assign(input, { type: "date", value, min, max });
+  input.setAttribute("aria-label", label);
   field.append(input);
   return [field, input];
 }
 
-function intervalExplorer(container, indices, title, description, latestCards, ui) {
-  const { node, chart, card, table, percent } = ui;
+const indexChartColors = ["#9a2034", "#b68945", "#376a80", "#687c4b", "#916e92", "#758395"];
+const indexContexts = {
+  equity: {
+    title: "股票市场概览",
+    intro: "先看大盘、中盘、小盘指数的涨跌，了解市场风格。再看最大回撤，了解期间曾经历多深的下跌。",
+    indices: ["000300.SH", "000905.SH", "000852.SH", "000906.SH", "000001.SH"],
+    brief: [["000300.SH", "沪深300 · 大盘股票"], ["000905.SH", "中证500 · 中盘股票"],
+      ["000852.SH", "中证1000 · 小盘股票"], ["000906.SH", "中证800 · 沪深主要股票"]],
+  },
+  primary: {
+    title: "一级债适用市场概览",
+    intro: "先看普通债与信用债的表现，再看转债带来的市场变化。债券财富指数包含票息再投资，转债指数展示价格回报。基金的实际表现取决于仓位和持券。",
+    indices: ["CBA00101.CS", "CBA00601.CS", "CBA01201.CS", "CBA02001.CS", "CBA07501.CS", "000832.SH"],
+    brief: [["CBA00101.CS", "中债综合 · 普通债"], ["CBA00601.CS", "中债国债 · 利率债"],
+      ["CBA02001.CS", "中债企业债 · 信用债"], ["000832.SH", "中证转债 · 可转债"]],
+  },
+  secondary: {
+    title: "二级债适用市场概览",
+    intro: "把普通债、股票和转债分开观察，了解各类市场的涨跌。债券财富指数包含票息再投资，股票和转债展示价格回报。各基金的实际配置比例不同。",
+    indices: ["CBA00101.CS", "CBA00601.CS", "CBA02001.CS", "000906.SH", "000832.SH"],
+    brief: [["CBA00101.CS", "中债综合 · 普通债"], ["CBA02001.CS", "中债企业债 · 信用债"],
+      ["000906.SH", "中证800 · 股票"], ["000832.SH", "中证转债 · 可转债"]],
+  },
+  convertible: {
+    title: "可转债市场",
+    intro: "先看转债指数的涨跌，再看样本价格、转股溢价和成交集中度。转股溢价反映转债价格高于按当日条件转换成股票后价值的比例。样本范围和实际日期分别标明。",
+    indices: ["000832.SH", "000906.SH", "CBA00101.CS"],
+  },
+};
+
+function indexMarketChart(ui, series, label, format = value => decimal.format(value)) {
+  const { node } = ui;
+  const host = node("div", "index-chart");
+  const lines = series.map(line => ({ ...line, points: line.points.filter(point => validDate(point.date) && Number.isFinite(point.value)) }))
+    .filter(line => line.points.length > 1);
+  if (!lines.length) {
+    host.append(node("p", "index-note", "当前区间缺少可比较曲线。"));
+    return host;
+  }
+  const legend = node("div", "index-chart-legend");
+  const svgNode = (tag, attrs, text) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const valid = lines.flatMap(line => line.points);
+  const dates = [...new Set(valid.map(point => point.date))].sort(), times = dates.map(Date.parse);
+  const first = times[0], last = times.at(-1);
+  const minimum = Math.min(...valid.map(point => point.value)), maximum = Math.max(...valid.map(point => point.value));
+  const x = time => 50 + (time - first) / (last - first || 1) * 680;
+  const y = value => 145 - (value - minimum) / (maximum - minimum || 1) * 115;
+  const svg = svgNode("svg", { viewBox: "0 0 780 180", role: "img", tabindex: 0,
+    "aria-label": `${label}。悬停或用左右方向键查看数值` });
+  svg.append(svgNode("title", {}, label), svgNode("path", { d: "M50 20V145H730", fill: "none", stroke: "#cfd6db" }),
+    svgNode("text", { x: 5, y: 25 }, format(maximum)), svgNode("text", { x: 5, y: 145 }, format(minimum)),
+    svgNode("text", { x: 50, y: 171 }, dates[0]), svgNode("text", { x: 645, y: 171 }, dates.at(-1)));
+  const maps = lines.map((line, i) => {
+    const color = indexChartColors[i % indexChartColors.length];
+    const note = node("span", null, `● ${line.name}`);
+    note.style.color = color;
+    legend.append(note);
+    const d = line.points.map(({ date, value }, j) => `${j ? "L" : "M"}${x(Date.parse(date)).toFixed(2)},${y(value).toFixed(2)}`).join(" ");
+    svg.append(svgNode("path", { d, fill: "none", stroke: color, "stroke-width": 2 }));
+    return new Map(line.points.map(p => [p.date, p.value]));
+  });
+  const cursor = svgNode("line", { y1: 20, y2: 145, stroke: "#736b60", "stroke-dasharray": "3 3" });
+  svg.append(cursor);
+  const readout = node("output", "index-chart-readout");
+  let selected = dates.length - 1;
+  function show(index) {
+    selected = Math.max(0, Math.min(dates.length - 1, index));
+    const date = dates[selected];
+    cursor.setAttribute("x1", x(times[selected]));
+    cursor.setAttribute("x2", x(times[selected]));
+    readout.textContent = `${date} · ${lines.map(({ name }, i) => {
+      const value = maps[i].get(date);
+      return `${name} ${Number.isFinite(value) ? value.toFixed(3) : "该日无值"}`;
+    }).join("；")}`;
+  }
+  svg.addEventListener("pointermove", event => {
+    const transform = svg.getScreenCTM();
+    if (!transform) return;
+    const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
+    const timestamp = first + (p.x - 50) / 680 * (last - first);
+    let low = 0, high = times.length - 1;
+    while (low < high) {
+      const pivot = (low + high) >> 1;
+      if (times[pivot] < timestamp) low = pivot + 1; else high = pivot;
+    }
+    show(low && Math.abs(times[low - 1] - timestamp) < Math.abs(times[low] - timestamp) ? low - 1 : low);
+  });
+  svg.addEventListener("keydown", event => {
+    const position = { Home: 0, End: dates.length - 1, ArrowLeft: selected - 1, ArrowRight: selected + 1 }[event.key];
+    if (position === undefined) return;
+    event.preventDefault(); show(position);
+  });
+  show(selected);
+  host.append(legend, svg, readout);
+  return host;
+}
+
+function indexMarketCard(ui, label, value, caption) {
+  const el = ui.node("div", "index-market-card");
+  el.append(ui.node("span", null, label), ui.node("strong", null, value), ui.node("small", null, caption));
+  return el;
+}
+
+function intervalExplorer(container, available, type, convertible, ui) {
+  const { node, table, percent } = ui;
+  const { title, intro, brief, indices: codes } = indexContexts[type];
+  const isConvertible = type === "convertible";
+  const indices = codes.map(code => available.find(index => index.code === code) || { code, name: code, points: [] });
   const market = node("section", "index-explorer");
-  market.append(node("h3", null, title), node("p", "context-note", description));
+  market.append(node("h3", null, title), node("p", "index-market-intro", intro));
   const observed = indices.flatMap(series => (series.points ?? []).map(point => point.date)).filter(validDate).sort();
   if (!observed.length) {
     market.append(node("p", "empty", "本版暂无可核验的指数日行情。"));
@@ -53,6 +166,8 @@ function intervalExplorer(container, indices, title, description, latestCards, u
   }
   const min = observed[0], max = observed.at(-1);
   const cutoff = monthStart(max, 3);
+  const yearStart = `${max.slice(0, 4)}-01-01`;
+  const beta = node("div", "index-beta");
 
   function rangeBlock(heading, initialStart = cutoff, initialEnd = max, comparisonRange = false) {
     const body = node("section", "index-interval");
@@ -67,84 +182,131 @@ function intervalExplorer(container, indices, title, description, latestCards, u
     body.append(toolbar, content);
     const paint = () => {
       const from = start.value, to = end.value;
-      if (!validDate(from) || !validDate(to) || from >= to) {
+      if (!validDate(from) || !validDate(to) || from > to) {
         content.replaceChildren(node("p", "empty", "请选择早于结束日的开始日期。"));
+        if (isConvertible && !comparisonRange) beta.replaceChildren();
         return;
       }
       const results = indices.map(index => indexInterval(index, from, to));
-      const metrics = node("div", "context-metrics index-metrics");
-      for (const entry of (comparisonRange ? [] : results.slice(0, latestCards?.length ? 1 : 4))) {
-        const note = entry.count > 1
-          ? `${entry.kind === "wealth" ? "财富回报" : "价格回报"} · 最大回撤 ${percent(entry.drawdown)} · ${entry.start} 至 ${entry.end}`
-          : "所选区间覆盖不足";
-        metrics.append(card(`${entry.name} · 区间涨跌`, percent(entry.change), note));
-        if (latestCards?.length) metrics.append(card(`${entry.name} · 最大回撤`, percent(entry.drawdown), `${entry.count} 个实际价格观察日`));
+      const metrics = node("div", "index-market-cards");
+      const readout = node("p", "index-market-readout");
+      if (!comparisonRange && isConvertible) {
+        const main = results[0];
+        const latest = convertible?.history?.rollingBeta?.findLast(point => point.date <= to && Number.isFinite(point.value));
+        metrics.append(indexMarketCard(ui, "中证转债 · 区间涨跌", percent(main.change),
+          main.count > 1 ? `${main.start} 至 ${main.end}` : "当前区间数据不足"),
+          indexMarketCard(ui, "中证转债 · 最大回撤", percent(main.drawdown), `${count.format(main.count)}个实际价格观察日`),
+          ...convertibleCards(convertible, percent).map(args => indexMarketCard(ui, ...args)));
+        readout.textContent = (main.count > 1
+          ? `从${main.start}到${main.end}，中证转债${main.change < 0 ? "下跌" : "上涨"}${percent(Math.abs(main.change))}，区间最大回撤${percent(Math.abs(main.drawdown))}。`
+          : "当前观察区间没有足够的转债指数价格。") + (latest
+          ? ` 截至${latest.date}，最近${count.format(latest.n ?? 60)}个共同收益观察的股市联动β为${decimal.format(latest.value)}。` : "");
+        const rangePoints = (convertible?.history?.rollingBeta || []).filter(point => point.date >= from && point.date <= to);
+        const linked = node("section", "index-sample-panel");
+        linked.append(node("h3", null, "转债与股市的联动"),
+          indexMarketChart(ui, [{ name: "转债相对中证800的滚动β", points: rangePoints }], "转债与中证800的历史收益联动"),
+          node("p", "index-note", "β衡量转债指数日收益随股票指数变化的幅度。使用最近60个共同收益观察。β上升表示这段时间对股市变化更敏感。"));
+        beta.replaceChildren(linked);
+      } else if (!comparisonRange) {
+        for (const [code, name] of brief || []) {
+          const entry = results.find(result => result.code === code);
+          metrics.append(indexMarketCard(ui, `${name} · 区间涨跌`, percent(entry?.change),
+            `${entry?.kind === "wealth" ? "含票息再投资" : "价格回报"} · 最大回撤 ${percent(entry?.drawdown)}\n${entry?.start || "—"} 至 ${entry?.end || "—"}`));
+        }
+        readout.textContent = "区间涨跌看这段时间涨了多少、跌了多少。最大回撤看期间从此前高点向下跌得最多的幅度。每项实际起止日期分别标明。";
       }
-      if (!comparisonRange && latestCards?.length) metrics.append(...latestCards.map(values => card(...values)));
-      const panel = node("section", "context-panel");
-      panel.append(node("h4", null, heading), chart(results, { format: value => decimal.format(value) }));
-      const rows = results.map(entry => ({
-        name: entry.name, dates: entry.count > 1 ? `${entry.start} 至 ${entry.end}` : "区间覆盖不足",
-        count: count.format(entry.count), change: percent(entry.change), drawdown: percent(entry.drawdown),
-      }));
-      const dates = node("details", "module-details");
+      const lines = [];
+      const rows = results.map(entry => {
+        const covered = entry.count > 1 && Date.parse(entry.start) - Date.parse(from) <= 14 * 86400000
+          && Date.parse(to) - Date.parse(entry.end) <= 14 * 86400000;
+        if (covered) lines.push(entry);
+        return { name: entry.name, basis: entry.kind === "wealth" ? "财富回报（含票息再投资）" : "价格回报",
+          start: entry.start || "—", end: entry.end || "—", count: count.format(entry.count),
+          change: percent(entry.change), drawdown: percent(entry.drawdown),
+          coverage: covered ? "区间有足够起止覆盖" : "起止覆盖不足/无数据" };
+      });
+      const panel = node("section", comparisonRange ? "index-sample-panel" : "index-window-panel");
+      panel.append(node("h3", null, heading), indexMarketChart(ui, lines, "实际指数区间走势（期初100）"));
+      const dates = node("details", "index-fold");
       dates.append(node("summary", null, "查看区间数据"), table("指数区间数据", [
-        { key: "name", label: "指数" }, { key: "dates", label: "实际起止" }, { key: "count", label: "观察日" },
-        { key: "change", label: "区间涨跌" }, { key: "drawdown", label: "最大回撤" },
+        { key: "name", label: "指数" }, { key: "basis", label: "回报口径" }, { key: "start", label: "实际开始" },
+        { key: "end", label: "实际结束" }, { key: "count", label: "观察数" }, { key: "change", label: "区间回报" },
+        { key: "drawdown", label: "最大回撤" }, { key: "coverage", label: "覆盖" },
       ], rows));
-      panel.append(dates, node("p", "context-note", "各指数按区间内首个实际观察日归为 100。股票、转债使用价格回报，普通债用财富回报。"));
-      content.replaceChildren(...(comparisonRange ? [] : [metrics]), panel);
+      panel.append(dates, node("p", "index-note", "各指数实际起点为100。转债、股票用价格回报，普通债用含票息再投资的财富回报。"));
+      content.replaceChildren(...(comparisonRange ? [] : [metrics, readout]), panel);
     };
     start.addEventListener("change", paint);
     end.addEventListener("change", paint);
-    reset.addEventListener("click", () => { start.value = cutoff; end.value = max; paint(); });
+    reset.addEventListener("click", () => { start.value = cutoff; end.value = max; paint(); resetComparison(); });
     paint();
-    return body;
+    return { body, reset() { start.value = initialStart; end.value = initialEnd; paint(); } };
   }
 
   const mainRange = rangeBlock("当前观察区间：指数市场表现");
-  market.append(mainRange);
-  const comparison = node("details", "module-details range-comparison");
+  market.append(mainRange.body);
+  const comparison = node("details", "index-fold index-comparison");
+  const comparisonRange = rangeBlock("对比区间：指数市场表现", yearStart, max, true);
   comparison.append(node("summary", null, "增加一个对比区间"));
-  comparison.addEventListener("toggle", () => {
-    if (comparison.open && comparison.childElementCount === 1) {
-      comparison.append(rangeBlock("对比区间：指数市场表现", `${max.slice(0, 4)}-01-01`, max, true));
-    }
-  });
-  market.append(comparison);
-  const methods = node("details", "module-details");
-  methods.append(node("summary", null, "指数范围、回报口径与数据覆盖"));
-  for (const entry of indices) {
-    const actual = entry.asOf ?? entry.points?.at(-1)?.date ?? "—";
-    methods.append(node("p", "context-note", `${entry.name}${entry.code ? `（${entry.code}）` : ""} · 最晚观察 ${actual} · ${entry.kind === "wealth" ? "财富指数" : "价格指数"}`));
+  comparison.append(comparisonRange.body);
+  function resetComparison() {
+    comparison.open = false;
+    comparisonRange.reset();
   }
+  market.append(comparison);
+  if (isConvertible) {
+    container.append(market);
+    renderConvertibleMarket(container, convertible, ui);
+    container.append(beta);
+    return;
+  }
+  const methods = node("details", "index-fold");
+  methods.append(node("summary", null, "指数范围、回报口径与数据覆盖"));
+  const scope = {
+    equity: "采用实际宽基股票指数价格。",
+    primary: "利率、信用与转债市场分列。各一级债基实际仓位以自身披露为准。",
+    secondary: "普通债财富、股票价格与转债价格分列。各二级债基实际配置比例由基金决定。",
+  }[type];
+  methods.append(node("p", "index-note", `${scope}各指数按自身实际可得日期展示。当前缓存最长观察日至 ${max}。`),
+    node("p", "index-note", "绘制两端观测与所选日期相差不超过14个自然日的指数。起止日期、观察数和覆盖状态见各图的区间数据。"),
+    node("p", "index-note", "股票与转债使用价格回报，普通债使用含票息再投资的财富回报。"));
   market.append(methods);
   container.append(market);
 }
 
 function convertibleCards(market, percent) {
-  if (!market?.latest) return [];
-  const latest = market.latest;
+  const latest = market?.latest ?? {};
   return [
     ["样本最新价格中位数", Number.isFinite(latest.priceMedian) ? `${decimal.format(latest.priceMedian)} 元` : "—",
-      `${market.asOf} · ${count.format(latest.priceN ?? latest.n)} 只有效`],
-    ["样本最新转股溢价中位数", percent(latest.premiumMedian), `${latest.premiumAsOf ?? market.asOf} · ${count.format(latest.premiumN ?? 0)} 只有效`],
+      Number.isFinite(latest.priceN ?? latest.n) ? `${market.asOf} · ${count.format(latest.priceN ?? latest.n)}只有效` : "样本行情待补"],
+    ["样本最新转股溢价中位数", percent(latest.premiumMedian),
+      Number.isFinite(latest.premiumN) ? `${latest.premiumAsOf ?? market.asOf} · ${count.format(latest.premiumN)}只有效` : "样本行情待补"],
   ];
 }
 
 function renderConvertibleMarket(parent, market, ui) {
-  if (!market) return;
-  const { node, panel, chart, table, card, percent } = ui;
+  const { node, table, percent } = ui;
+  const panel = title => {
+    const element = node("section", "index-sample-panel");
+    element.append(node("h3", null, title));
+    return element;
+  };
+  if (!market?.latest) {
+    const empty = panel("价格、估值与交易活跃度");
+    empty.append(node("p", "index-note", "可得转债样本的价格与交易统计正在补齐。"));
+    parent.append(empty);
+    return;
+  }
   const { latest = {}, history = {} } = market;
-  const panels = node("div", "context-grid adjustable-market-grid");
+  const panels = node("div", "index-sample-pair");
   const price = panel("样本价格处在什么位置");
   const priceSeries = history.priceMedian ?? [];
-  price.append(chart([{ name: "转债全价中位数（元／百元面值）", points: priceSeries }], { format: value => decimal.format(value) }));
+  price.append(indexMarketChart(ui, [{ name: "转债全价中位数（元/百元面值）", points: priceSeries }], "持券样本价格中位数"));
   if (priceSeries.length) {
     const last = priceSeries.at(-1);
     const valid = priceSeries.filter(point => Number.isFinite(point.value));
     const rank = valid.length ? percent(valid.filter(point => point.value <= last.value).length / valid.length) : "—";
-    price.append(node("p", "context-note", `截至 ${last.date}，最新样本价格中位数在 ${count.format(valid.length)} 个有效观察日中处于 ${rank} 分位。`));
+    price.append(node("p", "index-note", `截至${last.date}，样本价格中位数为${decimal.format(last.value)}元，在${valid[0]?.date}至${last.date}的${count.format(valid.length)}个有效观察日中处于${rank}分位。`));
   }
   const parity = panel("相近平价的券，溢价多高");
   const parityRows = (market.premiumByParity ?? []).map(row => ({ name: row.name, n: count.format(row.n), median: percent(row.median) }));
@@ -152,53 +314,33 @@ function renderConvertibleMarket(parent, market, ui) {
     parity.append(table("同日平价分档", [{ key: "name", label: "平价区间" },
       { key: "median", label: "转股溢价中位数" }, { key: "n", label: "有效券数" }], parityRows));
   } else parity.append(node("p", "empty", "该估值日暂无可核验的同日平价与价格分档。"));
-  parity.append(node("p", "context-note", `${latest.premiumAsOf ?? market.asOf} · 平价是按当日转股条件换成股票后的价值。溢价是转债价格相对平价的比率。`));
+  const parityCount = (market.premiumByParity || []).reduce((total, row) => total + row.n, 0);
+  parity.append(node("p", "index-note", `${latest.premiumAsOf ?? market.asOf} · ${count.format(parityCount)}只有同日价格与平价。平价是按当日转股条件换成股票后的价值。溢价是转债价格高于平价的比例。`));
   if (history.premiumMedian?.length > 1) {
-    const premium = node("details", "module-details");
+    const premium = node("details", "index-fold");
+    const known = history.premiumMedian.filter(point => Number.isFinite(point.value));
+    const selected = known.at(-1);
+    const rank = selected ? percent(known.filter(point => point.value <= selected.value).length / known.length) : "—";
     premium.append(node("summary", null, "查看样本溢价历史"),
-      chart([{ name: "转股溢价中位数", points: history.premiumMedian }]));
+      indexMarketChart(ui, [{ name: "样本转股溢价中位数（%）", points: known.map(point => ({ ...point, value: point.value * 100 })) }], "持券样本转股溢价历史"),
+      node("p", "index-note", `${count.format(known.length)}个有效观察日。最新溢价中位数在样本历史中处于${rank}分位。`));
     parity.append(premium);
   }
   panels.append(price, parity);
   parent.append(panels);
   const trading = panel("样本成交是否集中");
-  const tradingCards = node("div", "context-metrics");
+  const tradingCards = node("div", "index-market-cards index-market-cards-three");
   const amountInHundredMillion = value => Number.isFinite(value) ? `${decimal.format(value)} 亿元` : "—";
-  tradingCards.append(card("当日成交额", amountInHundredMillion(latest.turnover), market.asOf),
-    card("剩余规模", amountInHundredMillion(latest.balance), market.asOf),
-    card("成交额前十集中度", percent(latest.top10Share ?? latest.top10Concentration), "前十券成交额 ÷ 样本成交总额"));
-  trading.append(tradingCards, node("p", "context-note", market.scope));
-  const linked = panel("转债与股市的联动");
-  linked.append(chart([{ name: "中证转债相对中证800的滚动β", points: history.rollingBeta ?? [] }], { format: value => decimal.format(value) }),
-    node("p", "context-note", "以指数日收益估算。窗口为最近 60 个共同收益观察，β 表示股票指数变动与转债指数变动的联动幅度。"));
-  parent.append(trading, linked);
-  const scope = node("details", "module-details");
-  scope.append(node("summary", null, "样本范围与尚缺指标"), node("p", "context-note", market.scope));
-  for (const note of market.notes ?? []) scope.append(node("p", "context-note", note));
-  parent.append(scope);
-}
-
-function renderMixedResearch(parent, group, ui) {
-  const { node, panel, card, chart, percent } = ui;
-  const disclosure = group.latestDisclosure;
-  if (disclosure) {
-    const allocations = panel("一级与二级债基披露指标");
-    const metrics = node("div", "context-metrics");
-    const coverage = n => `${disclosure.asOf} · ${count.format(n ?? 0)} 只有效`;
-    metrics.append(card("股票仓位中位数", percent(disclosure.stockWeight), coverage(disclosure.stockWeightN)),
-      card("转债仓位中位数", percent(disclosure.convertibleWeight), coverage(disclosure.convertibleWeightN)),
-      card("杠杆中位数", Number.isFinite(disclosure.leverage) ? `${decimal.format(disclosure.leverage)} 倍` : "—", coverage(disclosure.leverageN)));
-    allocations.append(metrics);
-    parent.append(allocations);
-  }
-  const duration = group.durationModel;
-  if (duration) {
-    const model = panel("混合债基的日频模型久期");
-    model.append(node("p", "context-note", `${duration.asOf} · ${count.format(duration.n)} 只有效 · 久期中位数 ${decimal.format(duration.duration)} 年`),
-      chart([{ name: "纯债因子组合久期中位数（年）", points: duration.history ?? [] }], { format: value => decimal.format(value) }));
-    for (const note of duration.notes ?? []) model.append(node("p", "context-note", note));
-    parent.append(model);
-  }
+  const datedTrading = history.turnover?.findLast(point => point.date === market.asOf);
+  const datedBalance = history.balance?.findLast(point => point.date === market.asOf);
+  tradingCards.append(indexMarketCard(ui, "当日成交额", amountInHundredMillion(latest.turnover), Number.isFinite(datedTrading?.n) ? `${count.format(datedTrading.n)}只成交额有效` : market.asOf),
+    indexMarketCard(ui, "剩余规模", amountInHundredMillion(latest.balance), Number.isFinite(datedBalance?.n) ? `${count.format(datedBalance.n)}只余额记录` : market.asOf),
+    indexMarketCard(ui, "成交额前十集中度", percent(latest.top10Share ?? latest.top10Concentration), "前十券成交额 / 样本成交额"));
+  trading.append(tradingCards, node("p", "index-note", `${market.asOf} · 集中度越高，样本交易越集中在少数券上。`));
+  const scope = node("details", "index-fold");
+  scope.append(node("summary", null, "样本范围与尚缺指标"), node("p", "index-note", market.scope));
+  for (const note of market.notes ?? []) scope.append(node("p", "index-note", note));
+  parent.append(trading, scope);
 }
 
 const periods = { short: ["1w", "近一周"], medium: ["1m", "近一月"], long: ["3m", "近三月"] };
@@ -595,7 +737,7 @@ function estimatedEquity(group, ui) {
 }
 
 function advancedResearch(container, workspace, group, type, ui) {
-  const { node, percent } = ui;
+  const { node } = ui;
   if (type === "hybrid") return;
   const advanced = node("details", "class-research");
   advanced.append(node("summary", null, "更多行情、研究指标与自定义区间"));
@@ -606,18 +748,7 @@ function advancedResearch(container, workspace, group, type, ui) {
     const indices = group.indices ?? [];
     const latestIndex = indices.map(item => item.asOf ?? item.points?.at(-1)?.date ?? "").sort().at(-1);
     section.append(node("p", "context-note", `净值 ${group.asOf ?? "—"} · 市场行情 ${latestIndex || "—"}${group.latestDisclosure?.asOf ? ` · 规模披露 ${group.latestDisclosure.asOf}` : ""}`));
-    if (workspace === "active-equity") {
-      intervalExplorer(section, indices, "股票市场概览",
-        "先看大盘、中盘、小盘指数的涨跌，了解市场风格。再看最大回撤，了解期间曾经历多深的下跌。", null, ui);
-    } else if (workspace === "convertible") {
-      intervalExplorer(section, indices, "可转债市场",
-        "先看转债指数的涨跌，再看样本价格、转股溢价、成交集中度和股市联动。", convertibleCards(group.convertibleMarket, percent), ui);
-      renderConvertibleMarket(section, group.convertibleMarket, ui);
-    } else {
-      intervalExplorer(section, indices, `${type === "primary" ? "一级" : "二级"}债基市场`,
-        "把普通债、股票和转债分开观察，了解各类市场的涨跌。债券财富指数包含票息再投资，股票和转债展示价格回报。", null, ui);
-    }
-    if (workspace === "mixed-bond") renderMixedResearch(section, group, ui);
+    intervalExplorer(section, indices, type, workspace === "convertible" ? group.convertibleMarket : null, ui);
     advanced.append(section);
   });
 }

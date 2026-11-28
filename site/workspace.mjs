@@ -7,7 +7,7 @@ export const workspaces = Object.freeze({
 });
 
 export const periods = Object.freeze({ "1m": ["近一月", "ret1m"], "3m": ["近三月", "ret3m"], "6m": ["近六月", "ret6m"],
-  "1y": ["近一年", "ret1y"], "3y": ["近三年", "ret3y"], "5y": ["近五年", "ret5y"] });
+  "1y": ["近一年", "ret1y"], "3y": ["近三年", "ret3y"], "5y": ["近五年", "ret5y"], ytd: ["今年以来", "retYtd"] });
 export const sampleViews = Object.freeze({ portfolio: "基金最新披露权重", changes: "基金较上期变化", performance: "收益与风险", all: "完整指标" });
 export const scales = Object.freeze({
   "": ["全部规模", 0, Infinity], lt1: ["1亿元以下", 0, 1], "1-10": ["1–10亿元", 1, 10],
@@ -19,7 +19,8 @@ export const pageSizes = Object.freeze([10, 25, 50]);
 const workspaceAliases = { "hybrid-bond": "mixed-bond", "convertible-bond": "convertible" };
 const viewAliases = { complete: "all", latest: "portfolio", holdings: "portfolio", change: "changes", "portfolio-change": "changes" };
 const subtypeAliases = { short: "短期纯债型基金", "short-bond": "短期纯债型基金", "mid-long": "中长期纯债型基金", "long-bond": "中长期纯债型基金",
-  primary: "混合债券型一级基金", secondary: "混合债券型二级基金" };
+  primary: "混合债券型一级基金", secondary: "混合债券型二级基金",
+  primary_bond: "混合债券型一级基金", secondary_bond: "混合债券型二级基金" };
 const scaleAliases = { "1to10": "1-10", "10to50": "10-50", "50to100": "50-100" };
 export const industryLevels = Object.freeze({ sector: "板块", level1: "一级", level2: "二级", level3: "三级" });
 export const returnColumns = Object.freeze({ "1m": "近1月", "3m": "近3月", "6m": "近6月", "1y": "近1年", "3y": "近3年", "5y": "近5年", Ytd: "今年以来" });
@@ -78,9 +79,8 @@ export function readWorkspace(search) {
     basis: params.get("basis") === "shares" ? "shares" : "products",
     pool: ["all", "historical", "history"].includes(params.get("pool")) ? "all" : "current",
     period: Object.hasOwn(periods, period) ? period : "1y",
-    marketPeriod: ["short", "medium", "long"].includes(params.get("marketPeriod")) ? params.get("marketPeriod")
-      : ["short", "medium", "long"].includes(legacyPeriod) ? legacyPeriod : "short",
-    listPeriod: params.get("columnsPeriod") === "long" ? "long" : "short",
+    marketPeriod: ["short", "medium", "long"].includes(params.get("marketPeriod")) ? params.get("marketPeriod") : "long",
+    listPeriod: (params.get("columnsPeriod") || legacyPeriod) === "long" ? "long" : "short",
     hiddenColumns: (params.get("columns") || "").split(",").filter(name => /^[a-zA-Z0-9]+$/.test(name)),
     sort: weightName ? "industry" : sortKeys.includes(sort) || /^(?:ret|mdd)(?:1m|3m|6m|1y|3y|5y|Ytd)$/.test(sort ?? "") ? sort : "default",
     direction: params.get("dir") === "asc" ? "asc" : "desc",
@@ -105,7 +105,7 @@ export function workspaceParameters(filters, previousSearch = "") {
     category: filters.workspace === "all" ? "" : workspaceRoute(filters.workspace),
     subtype: filters.category, q: filters.query,
     basis: filters.basis === "shares" ? "shares" : "", pool: filters.pool === "all" ? "all" : "",
-    period: "", marketPeriod: filters.marketPeriod === "short" ? "" : filters.marketPeriod,
+    period: "", marketPeriod: filters.marketPeriod === "long" ? "" : filters.marketPeriod,
     columnsPeriod: filters.listPeriod === "long" ? "long" : "", columns: filters.hiddenColumns?.join(","),
     filterPeriod: filters.period === "1y" ? "" : filters.period,
     metric: ["default", "industry"].includes(filters.sort) ? "" : filters.sort, dir: filters.direction === "asc" ? "asc" : "",
@@ -123,11 +123,18 @@ export function workspaceParameters(filters, previousSearch = "") {
   return params;
 }
 
-export function fundDetailLink(code, filters, previousSearch = "") {
+export function fundDetailLink(code, filters, previousSearch = "", position) {
   const list = workspaceParameters(filters, previousSearch);
   list.delete("fund");
   list.delete("list");
+  list.delete("locate");
+  list.delete("scroll");
+  list.delete("scrollLeft");
   list.set("returnTo", "samples");
+  if (position) {
+    list.set("scroll", String(Math.round(position.top)));
+    list.set("scrollLeft", String(Math.round(position.left)));
+  }
   const search = list.toString();
   return `fund.html?${new URLSearchParams({ code, list: `index.html${search ? `?${search}` : ""}#samples` })}`;
 }

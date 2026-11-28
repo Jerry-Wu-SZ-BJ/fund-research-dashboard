@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>基金比较 · 基金研究工作台</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="workbench.css?v=20261128.5">
+  <link rel="stylesheet" href="compare.css?v=20261128.5">
+  <script type="module" src="compare.mjs?v=20261128.5"></script>
+</head>
+<body class="fund-workbench comparison-page">
+  <header class="workbench-header">
+    <a href="./index.html" class="workbench-brand"><strong>基金研究工作台</strong><span>WEALTH PRODUCT RESEARCH</span></a>
+    <nav><a id="comparison-return" href="./index.html?returnTo=samples#samples">返回基金列表</a></nav>
+  </header>
+  <nav class="workbench-navigation" aria-label="基金分类">
+    <div class="market-tabs">
+      <a href="./index.html?category=all#overview">基金总览</a>
+      <a href="./index.html?category=active-equity#overview">主动权益基金</a>
+      <a href="./index.html?category=pure-bond#overview">纯债基金</a>
+      <a href="./index.html?category=hybrid-bond#overview">混合债基</a>
+      <a href="./index.html?category=convertible-bond#overview">转债基金</a>
+    </div>
+  </nav>
+  <main class="content">
+    <div class="comparison-heading"><p>基金比较</p><h1>放在同一段时间里看</h1><p>支持2—4只基金，在相同起止日比较收益，各自按全部可得净值计算最大回撤。</p></div>
+    <article class="panel comparison-control-panel">
+      <form id="compare-controls" class="compare-controls">
+        <label>基金代码<input id="compare-codes" type="text" placeholder="输入2—4只基金代码" aria-label="比较基金代码"></label>
+        <label>对比用途<select id="compare-mode"><option value="current">当前基金对比</option><option value="history">历史资料对比</option></select></label>
+        <label>时间范围<select id="compare-period"><option value="3">近3月</option><option value="6">近6月</option><option value="12" selected>近1年</option><option value="36">近3年</option><option value="all">全部共同历史</option></select></label>
+        <button class="button" id="compare-run" type="submit">开始比较</button>
+      </form>
+      <p id="compare-status" role="status"></p>
+    </article>
+    <div id="comparison-result"></div>
+  </main>
+</body>
+</html>

@@ -8,39 +8,40 @@
   <title>基金详情 · 公募基金研究台</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="dashboard.css">
-  <link rel="stylesheet" href="fund.css?v=20261128.5">
+  <link rel="stylesheet" href="fund.css?v=20261128.6">
   <link rel="stylesheet" href="fund-evaluation.css?v=20261128.4">
-  <link rel="stylesheet" href="fund-tracking.css?v=20261128.4">
-  <script type="module" src="fund.mjs?v=20261128.5"></script>
+  <link rel="stylesheet" href="fund-tracking.css?v=20261128.6">
+  <link rel="stylesheet" href="fund-specialists.css?v=20261128.6">
+  <link rel="stylesheet" href="fund-allocation.css?v=20261128.6">
+  <link rel="stylesheet" href="fund-correlations.css?v=20261128.6">
+  <link rel="stylesheet" href="fund-peer-compare.css?v=20261128.6">
+  <script type="module" src="fund.mjs?v=20261128.6"></script>
 </head>
 <body>
   <a class="skip-link" href="#fund-main">跳到正文</a>
   <header class="fund-topbar">
     <div class="fund-topbar-inner">
-      <a class="fund-brand" href="./index.html#overview">
+      <a class="fund-brand" href="./index.html" aria-label="返回研究库首页">
         <strong>基金研究工作台</strong>
         <span>WEALTH PRODUCT RESEARCH</span>
       </a>
       <nav class="fund-header-links" aria-label="主导航">
-        <a href="./index.html#fund-categories">基金分类</a>
-        <a id="header-fund-list" href="./index.html#samples">基金列表</a>
+        <a id="header-fund-list" href="./index.html#samples">返回基金列表</a>
       </nav>
     </div>
     <div class="fund-market-band"><div class="fund-market-inner">
       <nav id="fund-market-nav" aria-label="基金分类">
         <div class="fund-market-tabs">
-          <a href="./index.html?category=all#overview" data-market-category="all" aria-current="page">基金总览</a>
-          <a href="./index.html?category=active-equity#overview" data-market-category="active-equity">主动权益基金</a>
-          <a href="./index.html?category=pure-bond#overview" data-market-category="pure-bond">纯债基金</a>
-          <a href="./index.html?category=hybrid-bond#overview" data-market-category="mixed-bond">混合债基</a>
-          <a href="./index.html?category=convertible-bond#overview" data-market-category="convertible">转债基金</a>
+          <a href="./index.html?category=all&amp;view=portfolio&amp;navDate=latest#samples" data-market-category="all" aria-current="page">基金总览</a>
+          <a href="./index.html?category=active-equity&amp;view=portfolio&amp;navDate=latest#samples" data-market-category="active-equity">主动权益基金</a>
+          <a href="./index.html?category=pure-bond&amp;view=portfolio&amp;navDate=latest#samples" data-market-category="pure-bond">纯债基金</a>
+          <a href="./index.html?category=hybrid-bond&amp;view=portfolio&amp;navDate=latest#samples" data-market-category="mixed-bond">混合债基</a>
+          <a href="./index.html?category=convertible-bond&amp;view=portfolio&amp;navDate=latest#samples" data-market-category="convertible">转债基金</a>
         </div>
       </nav>
-      <p class="fund-market-context" id="fund-market-context"></p>
     </div></div>
   </header>
   <main class="fund-content" id="fund-main" tabindex="-1">
-    <a class="fund-back-link" id="back-to-list" href="./index.html#samples">← 返回基金列表</a>
     <details class="fund-life-disclosure" id="fund-life-disclosure" hidden>
       <summary id="fund-life-title">基金状态</summary>
       <dl class="fund-meta" id="fund-life-details"></dl>
@@ -77,9 +78,9 @@
       </section>
       <section class="fund-section fund-subpanel" id="fund-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="0" hidden>
         <div class="fund-performance-shell">
-          <div class="fund-section-intro"><h2>业绩、超额与回撤</h2><p>先看净值表现，再核对分期限收益、回撤与经理任期。</p></div>
+          <div class="fund-section-intro"><h2>业绩表现</h2></div>
           <section class="panel fund-chart-panel" id="fund-nav-chart" aria-labelledby="fund-nav-chart-title">
-            <div class="section-head"><div><h3 id="fund-nav-chart-title">归一化净值与区间回撤</h3></div></div>
+            <div class="section-head"><h3 id="fund-nav-chart-title">净值走势与区间回撤</h3><p id="fund-nav-date"></p></div>
             <div id="fund-curve"><p class="empty">正在读取净值历史。</p></div>
           </section>
           <div id="fund-performance-research"></div>

@@ -1,10 +1,10 @@
 import { loadModule, loadSnapshot, queryFunds, queryResearch } from "./data.mjs";
-import { renderClassResearch } from "./class-market.mjs?v=20261128.3";
-import { renderPureMarket } from "./pure-market.mjs?v=20261128.3";
-import { enhancedCells, industryWeights, managerNames, workspaceColumns } from "./class-table.mjs?v=20261128.3";
-import { renderOverviewContext } from "./overview.mjs?v=20261128.3";
+import { renderClassResearch } from "./class-market.mjs?v=20261128.5";
+import { renderPureMarket } from "./pure-market.mjs?v=20261128.5";
+import { enhancedCells, industryWeights, managerNames, workspaceColumns, workspaceWidths } from "./class-table.mjs?v=20261128.5";
+import { renderOverviewContext } from "./overview.mjs?v=20261128.5";
 import { defaultSampleView, fundDetailLink, matchesAssetScale, pageSizes, periods, readWorkspace, sampleViews, scales, sortKeys,
-  industryLevels, validDate, workspaceContains, workspaceParameters, workspaces } from "./workspace.mjs?v=20261128.3";
+  industryLevels, validDate, workspaceContains, workspaceParameters, workspaceRoute, workspaces } from "./workspace.mjs?v=20261128.5";
 
 const byId = id => document.getElementById(id);
 const countFormat = new Intl.NumberFormat("zh-CN");
@@ -38,7 +38,12 @@ let headerController;
 let headerDelay;
 let carriedMarketQuery = "";
 const selectedFunds = new Map();
-const comparisonLimit = 3;
+const comparisonLimit = 4;
+const overviewReturnKey = "fund.workbench.overview-return";
+const initialList = new URLSearchParams(location.search);
+let pendingListPosition = initialList.has("scroll") ? [Number(initialList.get("scroll")), Number(initialList.get("scrollLeft"))] : null;
+let locatedCode = initialList.get("locate") || "";
+let pendingComparisonCodes = [...new Set((initialList.get("compare") || "").split(","))].slice(0, comparisonLimit);
 
 function node(tag, className, content) {
   const element = document.createElement(tag);
@@ -251,6 +256,10 @@ function renderMarketContext() {
     container.replaceChildren();
     return;
   }
+  if (filters.navDate !== "latest") {
+    container.replaceChildren(node("p", "context-note", `当前按 ${filters.navDate} 回看净值。分类市场概览可切回最新净值日查看。`));
+    return;
+  }
   const header = node("div", "context-header");
   const title = node("div");
   const label = workspaces[filters.workspace].label;
@@ -318,7 +327,7 @@ function renderCategories() {
       syncFilters();
       renderSamples();
       window.location.hash = "samples";
-      byId("fund-search").focus({ preventScroll: true });
+      byId("market-fund-search").focus({ preventScroll: true });
     });
     return button;
   });
@@ -387,7 +396,7 @@ function makeCatalog(rows, source) {
 
 function comparableReturnPosition(data) {
   const place = catalog.positions.get(data.code);
-  return place ? `同类同净值日 ${integer(place[0])} / ${integer(place[1])}` : "";
+  return place ? `同类前${Math.ceil(place[0] / place[1] * 100)}% · ${integer(place[1])}只` : "";
 }
 
 const filters = readWorkspace(location.search);
@@ -424,6 +433,34 @@ function syncWeightSort() {
   }
 }
 
+function syncListControls() {
+  const online = Boolean(snapshot?.apiUrl);
+  const historical = filters.navDate !== "latest";
+  const marketDate = snapshot?.overview?.summary?.navDate || snapshot?.overview?.summary?.marketNavDate;
+  const date = byId("fund-nav-date");
+  date.value = historical ? filters.navDate : validDate(marketDate) ? marketDate : "";
+  date.max = validDate(marketDate) ? marketDate : "";
+  date.disabled = online;
+  byId("reset-nav-date").hidden = !historical || online;
+  for (const id of ["fund-period", "fund-min-return", "fund-max-drawdown"]) byId(id).disabled = online || historical;
+  const configured = filters.minReturn || filters.maxDrawdown || filters.scale;
+  byId("joint-filter").querySelector("summary").textContent = `收益 / 回撤 / 规模${configured ? " · 已设" : ""}`;
+  const count = [filters.pool === "all", filters.age, filters.dataRange, filters.weightName].filter(Boolean).length;
+  byId("more-filters").querySelector("summary").textContent = `更多筛选${count ? `（${count}）` : ""}`;
+  byId("joint-size-label").textContent = historical ? "合计规模（最新披露）" : "合计规模";
+  const note = "条件同时生效。回撤输入损失幅度（如 5 表示不超过 5%）。缺失或区间不足显示“—”。规模采用各基金披露日。";
+  byId("joint-filter-note").textContent = historical ? `历史日期保留本版匹配记录。收益和回撤条件在最新日期生效。${note}` : note;
+  byId("clear-joint-filter").disabled = online || (!filters.minReturn && !filters.maxDrawdown);
+  for (const id of ["fund-assets-range", "fund-joint-assets"]) {
+    const select = byId(id);
+    if (select) {
+      if (select.options.length !== Object.keys(scales).length) setOptions(select, Object.entries(scales).map(([key, [label]]) => [key, label]));
+      select.value = filters.scale;
+      select.disabled = online;
+    }
+  }
+}
+
 function syncFilters() {
   setSegments(byId("sample-view"), filters.basis);
   const online = Boolean(snapshot?.apiUrl);
@@ -451,11 +488,10 @@ function syncFilters() {
   const pageSize = byId("fund-page-size");
   setOptions(pageSize, pageSizes.map(size => [size, size]));
   pageSize.value = filters.size;
-  const search = byId("fund-search");
+  const search = byId("market-fund-search");
   if (online) search.maxLength = 64;
   else search.removeAttribute("maxlength");
   search.value = filters.query;
-  if (byId("market-fund-search")) byId("market-fund-search").value = filters.query;
   for (const button of byId("market-tabs")?.querySelectorAll("[data-market-category]") ?? []) {
     button.setAttribute("aria-current", button.dataset.marketCategory === filters.workspace ? "page" : "false");
     button.setAttribute("aria-pressed", String(button.dataset.marketCategory === filters.workspace));
@@ -469,24 +505,6 @@ function syncFilters() {
     button.setAttribute("aria-pressed", String(button.dataset.industry === filters.industryView));
   }
   syncWeightSort();
-  const range = byId("fund-assets-range");
-  if (range) {
-    setOptions(range, Object.entries(scales).map(([key, [label]]) => [key, label]));
-    range.value = filters.scale;
-    range.disabled = online;
-  }
-  const navDate = byId("fund-nav-date");
-  if (navDate) {
-    if (navDate.tagName === "SELECT") {
-      const dates = new Set(catalog[filters.pool].shares.filter(({ data }) => workspaceContains(filters.workspace, data.category))
-        .map(({ data }) => data.navDate).filter(validDate));
-      if (filters.navDate !== "latest") dates.add(filters.navDate);
-      setOptions(navDate, [["latest", "最新净值日"], ...[...dates].sort().reverse().map(date => [date, date])]);
-    }
-    const latest = snapshot?.overview?.summary?.marketNavDate;
-    navDate.value = navDate.tagName === "SELECT" || filters.navDate !== "latest" ? filters.navDate : validDate(latest) ? latest : "";
-    navDate.disabled = online;
-  }
   if (byId("fund-group-level")) byId("fund-group-level").value = filters.level;
   const subtypes = byId("fund-subtypes");
   if (subtypes) {
@@ -510,6 +528,8 @@ function syncFilters() {
 function saveFilters() {
   const url = new URL(location.href);
   url.search = workspaceParameters(filters, url.search).toString();
+  if (selectedFunds.size) url.searchParams.set("compare", [...selectedFunds.keys()].join(","));
+  else url.searchParams.delete("compare");
   history.replaceState(null, "", url);
 }
 
@@ -579,10 +599,16 @@ function allTableColumns() {
   const identity = [["name", "基金 / 代码", "name"], ["category", "基金分类", "category"]];
   const performance = [["return", `${periods[filters.period][0]}收益`, "return"], ["volatility", "近一年波动", "volatility"],
     ["drawdown", "近一年回撤", "drawdown"], ["navDate", "净值日期", "navDate"]];
-  const portfolio = [["assets", "合计净资产（亿元）", "assets"], ["weights", "券种分布"], ["leverage", "杠杆"], ["duration", "披露久期"]];
-  const changes = [["assets", "净资产变化（亿元）", "assets"], ["weightsChange", "券种权重变化"],
-    ["leverageChange", "杠杆变化"], ["reportDates", "披露报告期"]];
+  const portfolio = [["assets", "合计规模", "assets"], ["weights", "券种分布"], ["leverage", "杠杆"], ["duration", "披露久期"]];
+  const changes = [["assets", "规模变化", "assets"], ["weightsChange", "券种权重变化"],
+    ["leverageChange", "杠杆变化"], ["durationChange", "披露久期变化"]];
   if (filters.view === "portfolio") return [["name", "基金 / 经理", "name"], ...portfolio];
+  if (filters.workspace === "pure-bond" && !snapshot?.apiUrl && filters.view === "performance") {
+    return workspaceColumns(filters.workspace, filters.view, filters.listPeriod);
+  }
+  if (filters.workspace === "pure-bond" && !snapshot?.apiUrl && filters.view === "changes") {
+    return [["name", "基金 / 经理", "name"], ...changes];
+  }
   const groups = { performance: [...performance, portfolio[0]], changes, all: [...performance, ...portfolio] };
   return [...identity, ...groups[filters.view], ["compare", "对比"]];
 }
@@ -596,6 +622,7 @@ function renderColumnSettings() {
     button.setAttribute("aria-pressed", String(button.dataset.columnPeriod === filters.listPeriod));
   }
   const settings = byId("fund-column-choices");
+  settings.parentElement.hidden = filters.view === "all";
   settings.replaceChildren(...allTableColumns().filter(([key]) => key !== "name").map(([key, label]) => {
     const item = node("label");
     const input = node("input");
@@ -612,6 +639,23 @@ function renderSampleHeader() {
   const asset = byId("fund-assets-range");
   const full = filters.view === "all" && !snapshot?.apiUrl;
   const columns = tableColumns();
+  const mobile = byId("mobile-list-sort");
+  const mobileOrders = columns.flatMap(([, label, primary, secondary]) => [[primary, label], [secondary, label]]
+    .filter(([metric]) => metric && metric !== "industry").flatMap(([metric, caption]) => {
+      const drawdown = metric.startsWith("mdd") || metric === "drawdown" || metric === "tenureDrawdown";
+      const title = drawdown ? `${caption}回撤` : metric.startsWith("ret") || metric === "tenureReturn" ? `${caption}收益` : caption;
+      return [[`${metric}:desc`, `${title} ${drawdown ? "损失较小优先" : "高→低"}`],
+        [`${metric}:asc`, `${title} ${drawdown ? "损失较大优先" : "低→高"}`]];
+    }));
+  setOptions(mobile, [["", "默认排序"], ...mobileOrders, ...(filters.weightName ? [["classification", `${filters.weightName}权重`]] : [])]);
+  const currentSort = filters.weightName ? "classification" : `${filters.sort}:${filters.direction}`;
+  mobile.value = Array.from(mobile.options).some(option => option.value === currentSort) ? currentSort : "";
+  const movingControls = byId("industry-sort-controls");
+  const controlLabel = byId("industry-sort-label");
+  const inlineIndustry = !snapshot?.apiUrl && filters.workspace === "active-equity" && filters.view === "portfolio"
+    && columns.some(([key]) => key === "industry");
+  if (!inlineIndustry) controlLabel.append(movingControls);
+  controlLabel.hidden = inlineIndustry;
   const showSizeInHeader = full && columns.some(([key]) => key === "assets");
   byId("fund-assets-field").hidden = showSizeInHeader;
   if (!showSizeInHeader) byId("fund-assets-field").append(asset);
@@ -625,16 +669,24 @@ function renderSampleHeader() {
         const button = node("button", null, `${caption} ↕`);
         button.type = "button";
         button.dataset.sort = field;
+        button.dataset.sortCaption = caption;
         button.setAttribute("aria-label", `按${label}${caption}排序`);
         controls.append(button);
       }
       header.append(node("span", null, label), controls);
+    } else if (key === "assets" && showSizeInHeader) {
+      header.textContent = label;
+    } else if (key === "industry" && inlineIndustry) {
+      movingControls.className = "table-header-filter";
+      header.append(node("span", null, "行业权重"), movingControls);
+      if (filters.weightName) header.classList.add("is-active");
     } else if (sort) {
       if (key === "industry") header.append(node("span", null, label));
       const weight = key === "industry" && filters.workspace === "active-equity";
       const labelText = weight && filters.weightName ? `${filters.weightName}权重 ${filters.direction === "desc" ? "↓" : "↑"}` : key === "industry" ? "按权重排序" : label;
       const button = node("button", key === "industry" ? "column-action" : null, labelText);
       button.type = "button";
+      if (full && filters.workspace === "all" && key.startsWith("ret")) button.dataset.sortCaption = label;
       if (weight) button.dataset.openWeightSort = "";
       else button.dataset.sort = sort;
       header.append(button);
@@ -647,6 +699,18 @@ function renderSampleHeader() {
   });
   table.dataset.view = filters.view;
   table.dataset.workspace = filters.workspace;
+  table.querySelector("colgroup")?.remove();
+  if (full) {
+    const widths = workspaceWidths(filters.workspace, columns);
+    const group = node("colgroup");
+    for (const width of widths) {
+      const col = node("col");
+      col.style.width = `${width}px`;
+      group.append(col);
+    }
+    table.querySelector("caption").after(group);
+    table.style.setProperty("--fund-table-width", `${widths.reduce((sum, width) => sum + width, 0)}px`);
+  } else table.style.removeProperty("--fund-table-width");
   table.querySelector("thead tr").replaceChildren(...headers);
   renderColumnSettings();
 }
@@ -661,14 +725,15 @@ function signedNumber(value, format) {
   return Number.isFinite(value) ? `${value > 0 ? "+" : ""}${format(value)}` : emptyValue;
 }
 
-function weightCell(weights, date, changes = false) {
+function weightCell(weights, date, changes = false, all = false) {
   const cell = node("td", "holding-cell");
   const known = Array.isArray(weights) ? weights.filter(item => item?.name && Number.isFinite(item.value)) : [];
   if (!known.length) return dataCell(emptyValue);
-  const leading = [...known].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 3);
+  const sorted = [...known].sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+  const leading = all ? sorted : sorted.slice(0, 3);
   for (const item of leading) {
     const value = changes ? signedNumber(item.value * 100, num => `${decimalFormat.format(num)} pp`) : percent(item.value);
-    const line = node("span", "holding-line");
+    const line = node("span", `holding-line${all && item !== leading[0] ? " mobile-extra-bond" : ""}`);
     line.append(node("span", null, item.name), node("strong", changes ? signedClass(item.value) : null, value));
     cell.append(line);
   }
@@ -678,6 +743,7 @@ function weightCell(weights, date, changes = false) {
 
 function rowElement({ data }) {
   const line = node("tr");
+  line.dataset.fundCode = data.code;
   const name = node("td", "fund-cell");
   const link = node("a", "fund-name-link", data.name || data.code);
   link.href = fundDetailLink(data.code, filters, location.search);
@@ -701,20 +767,27 @@ function rowElement({ data }) {
     identity.append(link, node("small", "fund-code", subtitle));
     if (filters.workspace === "all" || filters.workspace === "active-equity" || filters.view !== "all") {
       const fields = node("div", "row-facts");
-      if (currentManagers.length) {
-        const managers = node("small", null, `基金经理 ${currentManagers.join("、")}`);
+      if (currentManagers.length && filters.workspace === "active-equity") {
         const managerDate = extra?.managerAsOf ?? disclosure?.managerAsOf;
-        if (managerDate) managers.title = `经理名单核对至 ${managerDate}`;
-        fields.append(managers);
-      }
+        for (const text of currentManagers) {
+          const manager = node("small", null, text);
+          if (managerDate) manager.title = `经理名单核对至 ${managerDate}`;
+          fields.append(manager);
+        }
+      } else if (currentManagers.length) fields.append(node("small", null, `基金经理 ${currentManagers.join("、")}`));
       if (data.established && filters.workspace === "all") fields.append(node("small", null, `成立时间 ${data.established}`));
       if (data.company && filters.workspace === "all") fields.append(node("small", null, `基金公司 ${data.company}`));
       identity.append(fields);
     }
     const benchmark = disclosure?.benchmark || data.benchmark;
-    if (benchmark && filters.workspace === "active-equity") {
+    if (filters.workspace === "active-equity" && filters.view === "all") {
       const more = node("details", "row-reference");
-      more.append(node("summary", null, "资料与基准"), node("p", null, benchmark));
+      const definitions = node("dl");
+      for (const [key, value] of [["基金名称", data.name || data.code], ["基金经理", currentManagers.join("、")],
+        ["基金公司", data.company], ["成立日期", data.established], ["业绩基准", benchmark], ["净值截至", data.navDate]]) {
+        definitions.append(node("dt", null, key), node("dd", null, value || emptyValue));
+      }
+      more.append(node("summary", null, "资料与基准"), definitions);
       identity.append(more);
     }
     heading.append(toggle, identity);
@@ -724,25 +797,47 @@ function rowElement({ data }) {
     compare.append(toggle);
   }
   const reportSpan = disclosure?.priorAsOf && disclosure?.asOf ? `${disclosure.priorAsOf} → ${disclosure.asOf}` : null;
-  const assetValue = filters.view === "changes" ? signedNumber(displayedAssets(data), assets) : assets(displayedAssets(data));
+  const money = value => Math.abs(value) < 1e8 ? `${integer(Math.round(value / 1e4))}万元` : `${(value / 1e8).toFixed(1)}亿元`;
+  const amount = displayedAssets(data);
+  const assetValue = filters.view === "changes" ? signedNumber(amount, money) : Number.isFinite(amount) ? money(amount) : emptyValue;
   const assetDate = filters.view === "changes" ? reportSpan : newestAssets(data)[1];
   const cells = {
     name, category: dataCell(data.category || "未分类"), return: dataCell(percent(periodReturn), `numeric ${signedClass(periodReturn)}`),
     volatility: dataCell(percent(data.vol1y), "numeric"), drawdown: dataCell(percent(data.mdd1y), "numeric"),
     assets: amountWithDate(assetValue, assetDate), navDate: date, compare,
-    weights: weightCell(disclosure?.bondWeights, disclosure?.asOf), weightsChange: weightCell(disclosure?.change?.bondWeights, reportSpan, true),
+    weights: weightCell(disclosure?.bondWeights, disclosure?.asOf, false, true),
+    weightsChange: weightCell(disclosure?.change?.bondWeights, reportSpan, true, true),
     leverage: amountWithDate(Number.isFinite(disclosure?.leverage) ? `${decimalFormat.format(disclosure.leverage)}倍` : emptyValue, disclosure?.asOf),
     duration: amountWithDate(Number.isFinite(disclosure?.disclosedDuration) ? `${decimalFormat.format(disclosure.disclosedDuration)}年` : emptyValue,
       disclosure?.disclosedDurationDate),
     leverageChange: amountWithDate(signedNumber(disclosure?.change?.leverage, num => `${decimalFormat.format(num)}倍`), reportSpan),
     reportDates: dataCell(reportSpan || emptyValue, "date-cell"),
+    durationChange: amountWithDate(signedNumber(disclosure?.change?.disclosedDuration, num => `${decimalFormat.format(num)} 年`), reportSpan),
   };
-  if (!snapshot?.apiUrl && (filters.workspace !== "pure-bond" || filters.view === "all")) {
+  if (!snapshot?.apiUrl) {
     const enhanced = enhancedCells(data, disclosure, extra, filters, { node, dataCell, amountWithDate, weightCell, signedNumber, signedClass,
       percent, decimal: decimalFormat, position: comparableReturnPosition(data), empty: emptyValue });
     Object.assign(cells, enhanced.cells);
   }
-  line.append(...columns.map(([key]) => cells[key]));
+  const primary = filters.view === "all" ? (filters.listPeriod === "long" ? ["assets", "ret1y", "ret3y", "ret5y"]
+    : ["assets", "ret1m", "ret1y", "retYtd", ...(filters.workspace === "active-equity" ? ["industry"] : [])])
+    : filters.view === "performance" ? ["riskReturn", "drawdown"]
+    : filters.view === "changes" ? ["assets", "allocationChanges"]
+    : { "pure-bond": ["weights", "duration"], "active-equity": ["industry", "stock", "top10"],
+      "mixed-bond": ["allocations", "concentration", "durationHoldings"], convertible: ["allocations", "concentration"] }[filters.workspace]
+      || ["allocations", "industry"];
+  for (const [key, label] of columns) {
+    const cell = cells[key];
+    cell.dataset.column = key;
+    cell.dataset.mobileLabel = label;
+    if (key !== "name" && !primary.includes(key)) cell.classList.add("mobile-secondary");
+    line.append(cell);
+  }
+  const expand = node("button", "mobile-card-toggle", "更多");
+  expand.type = "button";
+  expand.setAttribute("aria-expanded", "false");
+  expand.setAttribute("aria-label", "展开更多指标");
+  name.append(expand);
   return line;
 }
 
@@ -766,47 +861,49 @@ function renderComparisonTray() {
 }
 
 function openComparison() {
-  const funds = [...selectedFunds.values()];
-  if (funds.length < 2) return;
-  const measures = [
-    ["基金分类", row => row.category || "未分类"], ["净值日期", row => row.navDate || emptyValue],
-    ["近一月收益", row => percent(row.ret1m)], ["近三月收益", row => percent(row.ret3m)], ["近一年收益", row => percent(row.ret1y)],
-    ["近一年年化波动", row => percent(row.vol1y)], ["近一年最大回撤", row => percent(row.mdd1y)],
-    ["产品净资产（亿元）", row => assets(row.assetsCny)], ["净资产报告期", row => row.assetsReportDate || emptyValue],
-  ];
-  const columns = [{ key: "measure", label: "对比指标" }, ...funds.map(row => ({ key: row.code, label: `${row.name || row.code} ${row.code}` }))];
-  const rows = measures.map(([measure, format]) => ({ measure, ...Object.fromEntries(funds.map(row => [row.code, format(row)])) }));
-  const table = researchTable("基金对比", columns, rows);
-  table.querySelector("table").classList.add("comparison-table");
-  byId("comparison-body").replaceChildren(table);
-  byId("comparison-dialog").showModal();
+  if (selectedFunds.size < 2) return;
+  const {top, left} = listPosition();
+  const codes = [...selectedFunds.keys()].join(",");
+  const from = workspaceParameters(filters, location.search);
+  for (const [key, value] of Object.entries({compare: codes, scroll: Math.round(top), scrollLeft: Math.round(left), returnTo: "samples"})) from.set(key, value);
+  const query = new URLSearchParams({codes, list: `index.html?${from}#samples`, navDate: filters.navDate,
+    mode: filters.pool === "all" ? "history" : "current"});
+  location.assign(`./compare.html?${query}`);
 }
 
 function renderSamples(debounce = false) {
   if (!snapshot) return;
   renderSampleHeader();
+  syncListControls();
   if (snapshot.apiUrl) {
     requestSamplePage(debounce);
     return;
   }
   const pool = catalog[filters.pool][filters.basis].filter(({ data }) => workspaceContains(filters.workspace, data.category));
   const key = filters.query.trim().toLocaleLowerCase("zh-CN");
-  const targetDate = snapshot.overview.summary.marketNavDate || snapshot.overview.summary.navDate;
+  const latestDate = snapshot.overview.summary.navDate || snapshot.overview.summary.marketNavDate;
+  const historical = filters.navDate !== "latest";
+  const targetDate = historical ? filters.navDate : latestDate;
   const ageLimit = targetDate && filters.age ? `${Number(targetDate.slice(0, 4)) - Number(filters.age)}${targetDate.slice(4)}` : null;
   const periodField = periods[filters.period][1];
-  const datePool = pool.filter(({data}) => filters.navDate === "latest" || data.navDate === filters.navDate);
+  const datePool = pool.filter(({data}) => {
+    if (filters.category && data.category !== filters.category) return false;
+    return ((!historical && filters.pool === "all") || !targetDate || data.navDate === targetDate);
+  });
   const available = datePool.filter(({ data, search }) => {
-    if ((filters.category && data.category !== filters.category) || (key && !search.includes(key))
+    if ((key && !search.includes(key))
       || (ageLimit && !(data.established && data.established <= ageLimit)) || !matchesAssetScale(filters.scale, newestAssets(data)[0])) return false;
     const disclosure = fundDisclosure(data.code);
     if (filters.dataRange === "summary" && !disclosure) return false;
     if (filters.dataRange === "holdings" && !(disclosure?.holdingsDate && disclosure.holdingsDate === disclosure.asOf)) return false;
     const nav = supplementaryMetrics(data);
     const ret = nav?.[periodField] ?? data[periodField], draw = nav?.[periodField.replace("ret", "mdd")] ?? data[periodField.replace("ret", "mdd")];
-    return (filters.minReturn === "" || (Number.isFinite(ret) && ret * 100 >= Number(filters.minReturn)))
+    return historical || (filters.minReturn === "" || (Number.isFinite(ret) && ret * 100 >= Number(filters.minReturn)))
       && (filters.maxDrawdown === "" || (Number.isFinite(draw) && -draw * 100 <= Number(filters.maxDrawdown)));
   });
   available.sort(compareRows);
+  const targetIndex = locatedCode ? available.findIndex(({data}) => data.code === locatedCode) : -1;
+  if (targetIndex >= 0) filters.page = Math.floor(targetIndex / filters.size) + 1;
   const pages = Math.max(1, Math.ceil(available.length / filters.size));
   filters.page = Math.min(filters.page, pages);
   const first = (filters.page - 1) * filters.size;
@@ -832,7 +929,15 @@ function displaySamplePage(visible, total, poolTotal, page, size, dateTotal) {
     rows.push(rowElement(record));
   }
   byId("sample-rows").replaceChildren(...(rows.length ? rows : [spanCell("没有符合条件的基金，调整筛选后再试。", columns)]));
+  restoreListLocation(rows);
   syncTableScroll();
+  if (pendingComparisonCodes.length) {
+    for (const code of pendingComparisonCodes) {
+      const fund = catalog.codes.get(code);
+      if (fund) selectedFunds.set(code, fund);
+    }
+    pendingComparisonCodes = [];
+  }
   renderComparisonTray();
   const unit = filters.basis === "products" ? "个产品" : "个份额";
   const captionUnit = filters.workspace === "all" ? unit : filters.basis === "products" ? "只" : "份额";
@@ -850,23 +955,85 @@ function displaySamplePage(visible, total, poolTotal, page, size, dateTotal) {
   byId("list-sort-state").textContent = filters.sort === "industry" ? `${filters.weightName}权重 · ${filters.direction === "asc" ? "由低到高" : "由高到低"}`
     : filters.sort === "default" ? "当前使用默认基金顺序。" : `当前按${filters.direction === "asc" ? "升序" : "降序"}排列。`;
   byId("visible-range").textContent = visible.length ? `显示 ${integer(first + 1)}–${integer(first + visible.length)} 条` : "显示 0 条";
-  byId("page-status").textContent = `第 ${page} / ${pages} 页`;
+  byId("page-status").textContent = ` / ${pages} 页`;
   byId("prev-page").disabled = page <= 1;
   byId("next-page").disabled = page >= pages;
   const jump = byId("jump-number");
   if (jump) {
     jump.max = String(pages);
     jump.value = page;
+    jump.title = `输入 1 至 ${pages} 页，按回车跳转`;
   }
+  renderFilterChips();
   setSortHeaders();
   saveFilters();
+}
+
+function renderFilterChips() {
+  const active = {
+    query: filters.query, age: filters.age && `满 ${filters.age} 年`,
+    pool: filters.pool === "all" && "含已退出 · 历史资料",
+    dataRange: {summary: "有可用摘要", holdings: "完整持仓与配置同期"}[filters.dataRange],
+    minReturn: filters.minReturn && `收益 ≥ ${filters.minReturn}%`,
+    maxDrawdown: filters.maxDrawdown && `最大回撤 ≤ ${filters.maxDrawdown}%`,
+    scale: filters.scale && scales[filters.scale]?.[0],
+    weightName: filters.weightName && `${filters.weightName}权重`,
+    navDate: filters.navDate !== "latest" && `截至 ${filters.navDate}`,
+  };
+  const chips = Object.entries(active).filter(([, text]) => text).map(([field, text]) => {
+    const button = node("button", "button", `${text} ×`);
+    button.type = "button";
+    button.dataset.clearFilter = field;
+    button.setAttribute("aria-label", `清除 ${text}`);
+    return button;
+  });
+  const container = byId("selected-filters");
+  container.replaceChildren(...chips);
+  container.hidden = chips.length === 0;
+  const note = byId("historical-date-note");
+  note.hidden = filters.navDate === "latest";
+  note.textContent = `净值截至 ${filters.navDate}。此版本列示末次净值与所选日期相同的份额，资产和持仓按各自报告期显示。`;
+}
+
+function overviewReturnState() {
+  try {
+    return JSON.parse(sessionStorage.getItem(overviewReturnKey));
+  } catch {
+    return null;
+  }
+}
+
+function listPosition() {
+  return {top: window.scrollY, left: byId("fund-table-scroll").scrollLeft};
+}
+
+function restoreListLocation(rows) {
+  byId("return-to-overview").hidden = filters.workspace === "all" || !overviewReturnState();
+  const code = locatedCode;
+  const position = pendingListPosition;
+  pendingListPosition = null;
+  locatedCode = "";
+  if (!code && !position) return;
+  const match = rows.find(row => row.dataset.fundCode === code);
+  if (match) match.classList.add("located-fund-row");
+  const url = new URL(location.href);
+  for (const key of ["locate", "scroll", "scrollLeft"]) url.searchParams.delete(key);
+  history.replaceState(null, "", url);
+  requestAnimationFrame(() => {
+    if (match) match.scrollIntoView({block: "center"});
+    if (position) {
+      if (Number.isFinite(position[1]) && position[1] >= 0) byId("fund-table-scroll").scrollLeft = position[1];
+      if (Number.isFinite(position[0]) && position[0] >= 0) window.scrollTo(0, position[0]);
+    }
+  });
 }
 
 function syncTableScroll() {
   const top = byId("table-top-scroll");
   const scroller = byId("fund-table-scroll");
-  top.hidden = scroller.scrollWidth <= scroller.clientWidth + 1;
-  byId("table-scroll-note").hidden = top.hidden;
+  const mobile = window.matchMedia("(max-width:620px)").matches;
+  top.hidden = mobile || scroller.scrollWidth <= scroller.clientWidth + 1;
+  byId("table-scroll-note").hidden = top.hidden && !mobile;
   if (!top.hidden) {
     top.firstElementChild.style.width = `${scroller.scrollWidth}px`;
     top.scrollLeft = scroller.scrollLeft;
@@ -878,7 +1045,13 @@ function setSortHeaders() {
     ? periods[filters.period][1] : filters.sort;
   for (const column of byId("sample-table").querySelectorAll("th[data-column]")) {
     const active = [...column.querySelectorAll("[data-sort]")].find(button => button.dataset.sort === target);
-    for (const button of column.querySelectorAll("[data-sort]")) button.classList.toggle("sort-active", button === active);
+    for (const button of column.querySelectorAll("[data-sort]")) {
+      button.classList.toggle("sort-active", button === active);
+      button.setAttribute("aria-pressed", String(button === active));
+      if (button.dataset.sortCaption) {
+        button.textContent = `${button.dataset.sortCaption} ${button === active ? (filters.direction === "asc" ? "↑" : "↓") : "↕"}`;
+      }
+    }
     if (active) column.setAttribute("aria-sort", filters.direction === "asc" ? "ascending" : "descending");
     else column.removeAttribute("aria-sort");
   }
@@ -1297,13 +1470,14 @@ function markCurrentSection() {
   }
 }
 
-function renderHeaderResults(input, menu) {
+function renderSearchResults(input, menu, scoped = false) {
   clearTimeout(headerDelay);
   headerController?.abort();
   const current = snapshot;
   const query = input.value.trim();
   menu.hidden = true;
   menu.replaceChildren();
+  input.setAttribute("aria-expanded", "false");
   if (!current || !query) return;
   const controller = new AbortController();
   headerController = controller;
@@ -1318,28 +1492,73 @@ function renderHeaderResults(input, menu) {
     menu.replaceChildren(...(top.length ? top.map(row => {
       const link = node("a", "fund-search-result");
       link.href = fundDetailLink(row.code, filters, location.search);
+      link.dataset.code = row.code;
+      link.setAttribute("role", "option");
+      link.setAttribute("aria-selected", "false");
       link.append(node("span", null, row.name || row.code), node("small", null, row.code));
       return link;
     }) : [node("p", "empty", "没有匹配的基金份额。") ]));
     menu.hidden = false;
+    input.setAttribute("aria-expanded", "true");
   };
   if (!current.apiUrl) {
-    const candidates = catalog.all.shares.filter(({ search }) => search.includes(lower)).map(({ data }) => data);
+    const items = scoped ? catalog[filters.pool].shares : catalog.all.shares;
+    const candidates = items.filter(({ search, data }) => search.includes(lower)
+      && (!scoped || workspaceContains(filters.workspace, data.category) && (!filters.category || data.category === filters.category)))
+      .map(({ data }) => data);
     publish(candidates);
     return;
   }
   headerDelay = setTimeout(async () => {
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
-      const result = await queryFunds(current, { q: query.slice(0, 64), pool: "all", view: "share", limit: 25, page: 1 }, signal);
+      const result = await queryFunds(current, { q: query.slice(0, 64), pool: scoped ? filters.pool : "all",
+        category: scoped ? filters.category : "", view: "share", limit: 25, page: 1 }, signal);
       publish(result.rows);
     } catch (error) {
       if (!controller.signal.aborted) {
         menu.replaceChildren(node("p", "empty", requestError(error)));
         menu.hidden = false;
+        input.setAttribute("aria-expanded", "true");
       }
     }
   }, 240);
+}
+
+function setupSearch(input, menu, scoped = false) {
+  const dismiss = () => {
+    if (menu.hidden) return;
+    clearTimeout(headerDelay);
+    headerController?.abort();
+    menu.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+  };
+  const update = event => { if (!event.isComposing) renderSearchResults(input, menu, scoped); };
+  input.addEventListener("input", update);
+  input.addEventListener("compositionend", update);
+  input.addEventListener("focus", update);
+  input.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Escape" || event.key === "Tab") dismiss();
+    const first = menu.hidden ? null : menu.querySelector("a");
+    if (event.key === "ArrowDown" && first) { event.preventDefault(); first.focus(); }
+    if (event.key === "Enter" && first) { event.preventDefault(); first.click(); }
+  });
+  menu.addEventListener("keydown", event => {
+    const choices = [...menu.querySelectorAll("a")];
+    if (event.key === "Escape") { input.focus(); dismiss(); }
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = choices.indexOf(event.target) + (event.key === "ArrowDown" ? 1 : -1);
+      (choices[next] || input).focus();
+    }
+  });
+  menu.addEventListener("click", event => {
+    const link = event.target.closest("a[data-code]");
+    if (link) link.href = fundDetailLink(link.dataset.code, filters, location.search, listPosition());
+  });
+  document.addEventListener("click", event => { if (event.target !== input && !menu.contains(event.target)) dismiss(); });
+  return dismiss;
 }
 
 function setupEvents() {
@@ -1412,61 +1631,50 @@ function setupEvents() {
     event.preventDefault();
     if (snapshot?.apiUrl) renderSamples();
   });
+  byId("mobile-filter-toggle").addEventListener("click", event => {
+    const open = byId("sample-filters").classList.toggle("mobile-filters-open");
+    event.currentTarget.setAttribute("aria-expanded", String(open));
+  });
+  byId("mobile-list-sort").addEventListener("change", event => {
+    if (event.target.value === "classification") return;
+    const [sort, direction] = event.target.value.split(":");
+    Object.assign(filters, {sort: sort || "default", direction: direction || "desc", weightName: "", page: 1});
+    syncWeightSort();
+    renderSamples();
+  });
   function applySearch(event) {
     if (event.isComposing) return;
     Object.assign(filters, { query: event.target.value, page: 1 });
-    for (const id of ["fund-search", "market-fund-search"]) {
-      const input = byId(id);
-      if (input && input !== event.target) input.value = filters.query;
-    }
     renderSamples(true);
   }
-  for (const id of ["fund-search", "market-fund-search"]) {
-    byId(id)?.addEventListener("input", applySearch);
-    byId(id)?.addEventListener("compositionend", applySearch);
-    if (id === "market-fund-search") byId(id)?.addEventListener("keydown", event => {
-      if (event.key !== "Enter" || event.isComposing) return;
-      event.preventDefault();
-      renderSamples();
-      window.location.hash = "samples";
-      byId("fund-search").focus({ preventScroll: true });
-    });
-  }
+  const marketSearch = byId("market-fund-search");
+  setupSearch(marketSearch, byId("market-fund-results"), true);
+  marketSearch.addEventListener("input", applySearch);
+  marketSearch.addEventListener("compositionend", applySearch);
+  marketSearch.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    renderSamples();
+    window.location.hash = "samples";
+  });
   const headerSearch = byId("header-fund-search");
   const headerMenu = byId("header-fund-results");
   if (headerSearch && headerMenu) {
-    const update = event => { if (!event.isComposing) renderHeaderResults(headerSearch, headerMenu); };
-    headerSearch.addEventListener("input", update);
-    headerSearch.addEventListener("compositionend", update);
-    headerSearch.addEventListener("focus", update);
-    const dismiss = () => {
-      clearTimeout(headerDelay);
-      headerController?.abort();
-      headerMenu.hidden = true;
-    };
+    const dismiss = setupSearch(headerSearch, headerMenu);
     byId("clear-header-search").addEventListener("click", () => {
       headerSearch.value = "";
       headerSearch.focus({ preventScroll: true });
       dismiss();
     });
     headerSearch.addEventListener("keydown", event => {
-      if (event.isComposing) return;
-      if (event.key === "Escape") dismiss();
-      const first = headerMenu.hidden ? null : headerMenu.querySelector("a");
-      if (event.key === "ArrowDown" && first) { event.preventDefault(); first.focus(); }
-      if (event.key === "Enter") {
+      if (!event.defaultPrevented && !event.isComposing && event.key === "Enter") {
         event.preventDefault();
-        if (first) { first.click(); return; }
         applySearch(event);
         dismiss();
         window.location.hash = "samples";
-        byId("fund-search").focus({ preventScroll: true });
+        marketSearch.focus({ preventScroll: true });
       }
     });
-    headerMenu.addEventListener("keydown", event => {
-      if (event.key === "Escape") { headerSearch.focus(); dismiss(); }
-    });
-    document.addEventListener("click", event => { if (event.target !== headerSearch && !headerMenu.contains(event.target)) dismiss(); });
   }
   for (const [id, field] of [["fund-category", "category"], ["fund-period", "period"], ["fund-page-size", "size"],
     ["fund-sort-metric", "sort"], ["fund-sort-direction", "direction"], ["fund-min-return", "minReturn"],
@@ -1537,17 +1745,47 @@ function setupEvents() {
     Object.assign(filters, {hiddenColumns: [], listPeriod: "short"});
     renderSamples();
   });
-  byId("fund-assets-range")?.addEventListener("change", event => {
-    const scale = event.target.value;
-    if (!Object.hasOwn(scales, scale)) return;
-    Object.assign(filters, { scale, page: 1 });
-    renderSamples();
-  });
+  for (const id of ["fund-assets-range", "fund-joint-assets"]) {
+    byId(id).addEventListener("change", event => {
+      const scale = event.target.value;
+      if (!Object.hasOwn(scales, scale)) return;
+      Object.assign(filters, { scale, page: 1 });
+      renderSamples();
+    });
+  }
   byId("fund-nav-date")?.addEventListener("change", event => {
+    if (!event.target.validity.valid) {
+      syncListControls();
+      return;
+    }
     const navDate = event.target.value;
-    Object.assign(filters, { navDate: validDate(navDate) ? navDate : "latest", page: 1 });
+    Object.assign(filters, { navDate: validDate(navDate) && navDate !== event.target.max ? navDate : "latest", page: 1 });
     renderMarketContext();
     renderSamples();
+  });
+  byId("reset-nav-date").addEventListener("click", () => {
+    filters.navDate = "latest";
+    filters.page = 1;
+    renderMarketContext();
+    renderSamples();
+    byId("fund-nav-date").focus({preventScroll: true});
+  });
+  byId("clear-joint-filter").addEventListener("click", () => {
+    Object.assign(filters, {minReturn: "", maxDrawdown: "", page: 1});
+    syncFilters();
+    renderSamples();
+  });
+  byId("selected-filters").addEventListener("click", event => {
+    const field = event.target.closest("[data-clear-filter]")?.dataset.clearFilter;
+    if (!field) return;
+    const defaults = {pool: "current", navDate: "latest"};
+    filters[field] = defaults[field] || "";
+    if (field === "weightName") Object.assign(filters, {sort: "default", direction: "desc"});
+    filters.page = 1;
+    syncFilters();
+    if (field === "navDate") renderMarketContext();
+    renderSamples();
+    (byId("selected-filters").querySelector("button") || byId("more-filters").querySelector("summary")).focus({preventScroll: true});
   });
   byId("fund-group-level")?.addEventListener("change", event => {
     Object.assign(filters, { level: event.target.value === "sector" ? "sector" : "fund", page: 1 });
@@ -1589,6 +1827,82 @@ function setupEvents() {
     renderSamples();
     byId("sample-table").querySelector(`[data-sort="${key}"]`)?.focus({ preventScroll: true });
   });
+  const toolbarDetails = [...byId("sample-filters").querySelectorAll(".toolbar-detail")];
+  for (const detail of toolbarDetails) {
+    detail.addEventListener("toggle", () => {
+      if (!detail.open) return;
+      for (const other of toolbarDetails) if (other !== detail) other.open = false;
+    });
+  }
+  document.addEventListener("click", event => {
+    if (!event.target.closest(".toolbar-detail,[data-open-weight-sort]")) for (const detail of toolbarDetails) detail.open = false;
+  });
+  byId("sample-filters").addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    const details = event.target.closest("details[open]");
+    if (details) {
+      details.open = false;
+      details.querySelector("summary")?.focus();
+    }
+  });
+  const sortHelp = byId("sort-help-trigger");
+  const sortRules = byId("sort-rules-tooltip");
+  const sortHelpBox = sortHelp.parentElement;
+  let pinnedSortHelp = false;
+  let hoveringSortHelp = false;
+  const showSortHelp = open => {
+    sortRules.hidden = !open;
+    sortHelp.setAttribute("aria-expanded", String(open));
+    if (!open) pinnedSortHelp = false;
+  };
+  sortHelpBox.addEventListener("pointerenter", event => {
+    if (event.pointerType === "touch") return;
+    hoveringSortHelp = true;
+    showSortHelp(true);
+  });
+  sortHelpBox.addEventListener("pointerleave", () => {
+    hoveringSortHelp = false;
+    if (!pinnedSortHelp && document.activeElement !== sortHelp) showSortHelp(false);
+  });
+  sortHelp.addEventListener("focus", () => showSortHelp(true));
+  sortHelp.addEventListener("blur", () => { if (!pinnedSortHelp && !hoveringSortHelp) showSortHelp(false); });
+  sortHelp.addEventListener("click", () => showSortHelp(pinnedSortHelp = !pinnedSortHelp));
+  document.addEventListener("click", event => { if (!sortHelpBox.contains(event.target)) showSortHelp(false); });
+  document.addEventListener("keydown", event => { if (event.key === "Escape") showSortHelp(false); });
+  byId("return-to-overview").addEventListener("click", () => {
+    const origin = overviewReturnState();
+    if (!origin) return;
+    try { sessionStorage.removeItem(overviewReturnKey); } catch { /* return still works */ }
+    const query = new URLSearchParams(origin.search);
+    query.set("returnTo", "samples");
+    query.set("scroll", origin.top);
+    query.set("scrollLeft", origin.left);
+    location.assign(`./index.html?${query}#samples`);
+  });
+  byId("sample-rows").addEventListener("click", event => {
+    const button = event.target.closest(".mobile-card-toggle");
+    if (button) {
+      const expanded = button.closest("tr").classList.toggle("mobile-expanded");
+      button.setAttribute("aria-expanded", String(expanded));
+      button.setAttribute("aria-label", expanded ? "收起更多指标" : "展开更多指标");
+      button.textContent = expanded ? "收起" : "更多";
+      return;
+    }
+    const locate = event.target.closest("[data-locate-code]");
+    if (locate) {
+      try {
+        sessionStorage.setItem(overviewReturnKey, JSON.stringify({search: location.search, ...listPosition()}));
+      } catch { /* the target link still works */ }
+      const query = workspaceParameters({...filters, workspace: locate.dataset.locateWorkspace, category: "", query: "", page: 1,
+        scale: "", age: "", dataRange: "", weightName: ""}, location.search);
+      query.set("locate", locate.dataset.locateCode);
+      query.set("returnTo", "samples");
+      locate.href = `./index.html?${query}#samples`;
+      return;
+    }
+    const fund = event.target.closest("a[data-code]");
+    if (fund) fund.href = fundDetailLink(fund.dataset.code, filters, location.search, listPosition());
+  });
   const topScroll = byId("table-top-scroll");
   const tableScroll = byId("fund-table-scroll");
   topScroll.addEventListener("scroll", () => { if (!topScroll.hidden) tableScroll.scrollLeft = topScroll.scrollLeft; });
@@ -1613,18 +1927,21 @@ function setupEvents() {
     if (row && event.target.checked && selectedFunds.size < comparisonLimit) selectedFunds.set(code, row);
     if (!event.target.checked) selectedFunds.delete(code);
     renderComparisonTray();
+    saveFilters();
   });
   byId("comparison-list").addEventListener("click", event => {
     const code = event.target.dataset.removeCode;
     if (!code) return;
     selectedFunds.delete(code);
     renderComparisonTray();
-    (byId("comparison-list").querySelector("button") || byId("fund-search")).focus({ preventScroll: true });
+    saveFilters();
+    (byId("comparison-list").querySelector("button") || marketSearch).focus({ preventScroll: true });
   });
   byId("comparison-clear").addEventListener("click", () => {
     selectedFunds.clear();
     renderComparisonTray();
-    byId("fund-search").focus({ preventScroll: true });
+    saveFilters();
+    marketSearch.focus({ preventScroll: true });
   });
   byId("comparison-open").addEventListener("click", openComparison);
   byId("reload-data").addEventListener("click", refreshData);

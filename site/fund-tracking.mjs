@@ -6,6 +6,7 @@ const indexColors = {
   "399370.SZ": "#00897b", "399371.SZ": "#5d4037",
 };
 const percent = value => Number.isFinite(value) ? `${(100 * value).toFixed(1)}%` : "—";
+const percent2 = value => Number.isFinite(value) ? value === 0 ? "0%" : `${(100 * value).toFixed(2)}%` : "—";
 const fixed = (value, digits = 3) => Number.isFinite(value) ? value.toFixed(digits) : "—";
 const count = value => Number.isInteger(value) ? `${value}只` : "—";
 const dateKey = value => Date.parse(`${value}T00:00:00Z`);
@@ -77,6 +78,33 @@ function preview(headers, rows, caption) {
   return wrap;
 }
 
+function chartAxis(data, normalized) {
+  const minimum = Math.min(...data);
+  const maximum = Math.max(...data);
+  const center = (minimum + maximum) / 2;
+  const span = maximum > minimum ? Math.max(maximum - minimum, Math.abs(center) * 1e-8, 1e-10) :
+    Math.max(Math.abs(center) * .002, .0001);
+  const low = normalized ? center - span * .6 : Math.min(0, minimum);
+  const high = normalized ? center + span * .6 : maximum === 0 && minimum === 0 ? 1 : Math.max(0, maximum);
+  const rough = (high - low || 1) / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const multiple = [1, 2, 2.5, 5, 10].find(value => value * power >= rough);
+  const step = multiple * power;
+  const min = normalized ? low : Math.floor(low / step) * step;
+  const max = normalized ? high : Math.ceil(high / step) * step;
+  const ticks = [];
+  for (let i = Math.ceil(min / step); i * step <= max + step * 1e-9; i++) {
+    ticks.push(Number((i * step).toPrecision(12)));
+  }
+  return { min, max, ticks, digits: Math.min(12, Math.max(2, -Math.floor(Math.log10(step)) + (multiple === 2.5 ? 1 : 0))) };
+}
+
+function navDateLabel(date, span) {
+  if (span > 1000) return date.slice(0, 7);
+  if (span > 160) return `${date.slice(0, 7)} · Q${Math.ceil(Number(date.slice(5, 7)) / 3)}`;
+  return date.slice(5);
+}
+
 function plot(points, lines, title, format, daily = false) {
   const values = points.flatMap(point => lines.map(line => point[line.key])).filter(Number.isFinite);
   if (!values.length) return note("暂无可核对数据。");
@@ -85,13 +113,9 @@ function plot(points, lines, title, format, daily = false) {
     : { left: 54, right: 876, top: 24, bottom: 208 };
   const w = right + 24;
   const h = bottom + 42;
-  const rawLow = Math.min(...values);
-  const rawHigh = Math.max(...values);
-  const inset = (rawHigh - rawLow) * .05 || Math.max(Math.abs(rawLow) * .05, .01);
-  const low = rawLow - inset;
-  const high = rawHigh + inset;
+  const axis = chartAxis(values, daily);
   const x = i => points.length === 1 ? (left + right) / 2 : left + (right - left) * i / (points.length - 1);
-  const y = value => bottom - (bottom - top) * (value - low) / (high - low);
+  const y = value => bottom - (bottom - top) * (value - axis.min) / (axis.max - axis.min);
 
   const figure = element("figure", null, "fund-tracking-figure");
   const legend = element("div", null, "fund-tracking-legend");
@@ -102,20 +126,22 @@ function plot(points, lines, title, format, daily = false) {
   });
   const svg = svgNode("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": title });
   svg.classList.add("fund-tracking-chart");
-  for (let i = 0; i <= 4; i += 1) {
-    const value = low + (high - low) * i / 4;
+  if (daily) svg.classList.add("fund-tracking-daily");
+  for (const value of axis.ticks) {
     svg.append(
       svgNode("line", { x1: left, x2: right, y1: y(value), y2: y(value), class: "fund-tracking-gridline" }),
-      svgNode("text", { x: left - 9, y: y(value) + 4, "text-anchor": "end" }, format(value)),
+      svgNode("text", { x: left - 9, y: y(value) + 4, "text-anchor": "end" },
+        daily ? value.toFixed(axis.digits) : percent2(value)),
     );
   }
   const countTicks = Math.min(points.length, daily ? 3 : 7);
+  const span = (dateKey(points.at(-1).date) - dateKey(points[0].date)) / dayMillis;
   for (let i = 0; i < countTicks; i += 1) {
     const index = countTicks === 1 ? 0 : Math.round((points.length - 1) * i / (countTicks - 1));
     svg.append(svgNode("text", {
       x: x(index), y: h - 13,
       "text-anchor": i === 0 ? "start" : i === countTicks - 1 ? "end" : "middle",
-    }, daily ? points[index].date : points[index].date.slice(0, 7)));
+    }, daily ? navDateLabel(points[index].date, span) : points[index].date.slice(0, 7)));
   }
   lines.forEach((line, i) => {
     const color = line.color || colors[i];
@@ -145,7 +171,9 @@ function plot(points, lines, title, format, daily = false) {
   const target = element("div", null, "fund-tracking-plot");
   target.tabIndex = 0;
   target.setAttribute("aria-label", `${title}，按左右方向键查看观测日`);
-  target.append(svg, tip);
+  const chartFrame = element("div", null, "fund-tracking-scroll");
+  chartFrame.append(svg);
+  target.append(chartFrame, tip);
   let current = points.length - 1;
   function select(index, active = false) {
     current = Math.max(0, Math.min(points.length - 1, index));
@@ -166,7 +194,8 @@ function plot(points, lines, title, format, daily = false) {
     });
     tip.hidden = !active;
     if (active) {
-      tip.replaceChildren(element("strong", row.date), ...lines.map(line => element("span", `${line.label} ${format(row[line.key])}`)));
+      tip.replaceChildren(element("strong", row.date), ...lines.map(line => element("span",
+        `${line.label} ${daily ? format(row[line.key]) : percent2(row[line.key])}`)));
       const matrix = svg.getScreenCTM();
       const anchor = matrix ? new DOMPoint(x(current), top).matrixTransform(matrix).x - target.getBoundingClientRect().left : target.clientWidth / 2;
       const half = tip.offsetWidth / 2 + 4;
@@ -228,7 +257,7 @@ function comparisonPanel(nav, indices, name) {
   }
   choice.value = indices.some(index => index.code === "000906.SH") ? "000906.SH" : indices[0].code;
   label.append(choice);
-  controls.append(label, element("small", "曲线共同起点归一化为1。"));
+  controls.append(label, element("small", "仅展示本地已有连续行情的指数。曲线共同起点归一化为1。"));
   const display = element("div");
   function draw() {
     const index = indices.find(series => series.code === choice.value);
@@ -244,7 +273,7 @@ function comparisonPanel(nav, indices, name) {
     }
     const base = series[0];
     const points = series.map(row => ({ date: row.date, fund: row.fund / base.fund, index: row.index / base.index }));
-    const range = `实际共同区间 ${base.date} — ${points.at(-1).date} · ${points.length.toLocaleString("zh-CN")} 个共同净值日 · 首日归一为1`;
+    const range = `实际共同区间 ${base.date} — ${points.at(-1).date} · ${points.length} 个共同净值日 · 首日归一为1`;
     display.replaceChildren(
       element("p", range, "fund-tracking-range"),
       plot(points, [
@@ -306,7 +335,7 @@ function sizePanel(style) {
     entry.append(element("span", row.name), bar, element("strong", percent(row.weight)));
     graph.append(entry);
   }
-  const columns = element("div", null, "fund-study-grid");
+  const columns = element("div", null, "fund-study-grid fund-tracking-size-grid");
   columns.append(graph, table(["归属", "持股数", "占基金净值"],
     style.buckets.map(row => [row.name, count(row.count), percent(row.weight)]), "历史指数成分归属"));
   const availability = style.complete
@@ -350,12 +379,12 @@ export function trackingPanel(data, { name = "本基金", indices = [] } = {}) {
   panel.append(intro);
   const { nav, assets = [], quarters = [], transitions = [], sizeStyles = [], styleCorrelation = [], securityNames = {} } = data ?? {};
   panel.append(comparisonPanel(nav, indices, name));
-  const assetChart = card("股票与现金仓位监控", "报告期披露 · 占基金净值");
-  assetChart.append(plot(assets, [{ key: "stock", label: "股票仓位" }, { key: "cash", label: "现金仓位" }], "股票与现金仓位变化", percent));
+  const assetChart = card("股票与现金仓位监控", "报告期披露");
+  assetChart.append(plot(assets, [{ key: "stock", label: "股票仓位", width: 3 }, { key: "cash", label: "现金仓位" }], "股票与现金仓位变化", percent));
   panel.append(assetChart);
   const row = element("div", null, "fund-study-grid");
   const concentration = card("季度前十大集中度", "占基金净值");
-  concentration.append(plot(quarters, [{ key: "weight", label: "前十大集中度" }], "季度前十大集中度变化", percent));
+  concentration.append(plot(quarters, [{ key: "weight", label: "前十大集中度", width: 3 }], "季度前十大集中度变化", percent));
   row.append(concentration, stabilityPanel(transitions));
   panel.append(row, stylePanel(styleCorrelation), sizePanel(sizeStyles[0]));
   const lookup = new Map(transitions.map(record => [record.to, record]));

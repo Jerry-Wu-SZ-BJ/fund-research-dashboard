@@ -104,31 +104,26 @@ function allocationChart(periods) {
   return holder;
 }
 
-function holdingsTable(entries) {
+function dataTable(headers, rows, label) {
   const container = element("div", "table-scroll");
   container.tabIndex = 0;
-  container.setAttribute("aria-label", "持有基金和 ETF 明细表，可横向滚动");
+  container.setAttribute("aria-label", label);
   const table = element("table", "research-table fund-holdings-table");
   const head = element("thead"), header = element("tr");
-  for (const field of ["基金代码", "基金名称", "持有份额（份）", "公允价值（元）", "占基金净值", "被持有基金管理人", "运作方式", "关联方管理"]) {
+  for (const field of headers) {
     const cell = element("th", null, field);
     cell.scope = "col";
     header.append(cell);
   }
   head.append(header);
   const body = element("tbody");
-  for (const entry of entries) {
+  for (const entry of rows) {
     const row = element("tr");
-    const code = element("td", null, entry.code || dash);
-    const name = element("td");
-    if (/^\d{6}\.(OF|SH|SZ)$/.test(entry.code)) {
-      const link = element("a", null, entry.name || entry.code);
-      link.href = `./fund.html?code=${encodeURIComponent(entry.code)}`;
-      name.append(link);
-    } else name.textContent = entry.name || dash;
-    row.append(code, name);
-    for (const text of [format(entry.quantity), format(entry.amount), format(entry.weight, percent),
-      entry.manager || dash, entry.method ?? dash, entry.relatedParty ?? dash]) row.append(element("td", null, text));
+    for (const value of entry) {
+      const cell = element("td");
+      cell.append(value ?? dash);
+      row.append(cell);
+    }
     body.append(row);
   }
   table.append(head, body);
@@ -136,14 +131,39 @@ function holdingsTable(entries) {
   return container;
 }
 
-export function fundInvestmentsPanel(data) {
+function holdingsTable(entries) {
+  const headers = ["基金代码", "名称", "持有份额（份）", "公允价值（元）", "占净资产", "管理人", "运作方式", "关联方基金"];
+  const rows = entries.map(entry => {
+    let name = entry.name || dash;
+    if (/^\d{6}\.(OF|SH|SZ)$/.test(entry.code)) {
+      const link = element("a", null, entry.name || entry.code);
+      link.href = `./fund.html?code=${encodeURIComponent(entry.code)}`;
+      name = link;
+    }
+    const relatedParty = entry.relatedParty === true ? "是" : entry.relatedParty === false ? "否" : entry.relatedParty;
+    return [entry.code, name, format(entry.quantity), format(entry.amount), format(entry.weight, percent),
+      entry.manager, entry.method, relatedParty];
+  });
+  return dataTable(headers, rows, "持有基金和 ETF 明细表，可横向滚动");
+}
+
+export function fundInvestmentsPanel(data, { documents = [] } = {}) {
   const allocation = data?.allocation || [];
   const reports = data?.reports || [];
-  const result = element("div", "fund-study-grid fund-study-wide");
-  const trend = element("article", "panel fund-study-card fund-study-wide");
-  trend.append(element("h3", null, "基金投资仓位"), element("p", "fund-disclosure-note", "基金投资市值占报告期末基金净资产"),
-    allocationChart(allocation));
-  const details = element("article", "panel fund-study-card fund-study-wide");
+  const result = element("div", "fund-specialist-stack fund-study-wide");
+  const trend = element("article", "panel fund-study-card fund-study-wide fund-disclosed-card");
+  const headings = ["报告期", "基金投资金额（元）", "占总资产", "占净资产"];
+  const assetCells = item => [item.reportDate, format(item.amount), format(item.totalAssetWeight, percent), format(item.weight, percent)];
+  trend.append(element("h3", null, "基金投资仓位"));
+  if (allocation.length) {
+    const history = element("details", "fund-study-fold");
+    history.append(element("summary", null, "基金投资历史"), dataTable(headings,
+      [...allocation].reverse().map(assetCells), "基金投资历史"));
+    trend.append(dataTable(["最新资产报告期", ...headings.slice(1)], [assetCells(allocation.at(-1))], "最新基金投资仓位"),
+      allocationChart(allocation), history);
+  } else trend.append(element("p", "empty", "暂无可核对的基金投资资产表。"));
+  const details = element("article", "panel fund-study-card fund-study-wide fund-disclosed-card");
+  const title = element("h3", null, "持有基金／ETF明细");
   const caption = element("p", "fund-disclosure-note");
   const label = element("label", "fund-industry-filter", "明细报告期");
   const select = element("select");
@@ -151,16 +171,17 @@ export function fundInvestmentsPanel(data) {
   output.setAttribute("aria-live", "polite");
   const byReport = new Map(reports.map(item => [item.reportDate, item]));
   const byAllocation = new Map(allocation.map(item => [item.reportDate, item]));
-  const dates = [...new Set([...byReport.keys(), allocation.at(-1)?.reportDate].filter(Boolean))].sort();
+  const latestAssetDate = allocation.at(-1)?.reportDate;
+  const dates = [...new Set([...byReport.keys(), latestAssetDate].filter(Boolean))].sort().reverse();
   for (const date of dates) {
     const entries = byReport.get(date)?.rows || [];
-    const option = element("option", null, `${date}（${entries.length} 项）`);
+    const option = element("option", null, `${date} · ${entries.length ? "已取得明细" : "仅汇总"}`);
     option.value = date;
     select.append(option);
   }
   if (!dates.length) select.append(element("option", null, "暂无报告期"));
   select.disabled = !dates.length;
-  if (dates.length) select.value = reports.at(-1)?.reportDate || dates.at(-1);
+  if (dates.length) select.value = dates[0];
   function render() {
     const report = byReport.get(select.value);
     const holdings = report?.rows || [];
@@ -168,21 +189,38 @@ export function fundInvestmentsPanel(data) {
     const amounts = holdings.map(entry => entry.amount).filter(Number.isFinite);
     const sum = amounts.reduce((total, amount) => total + amount, 0);
     const cover = Number.isFinite(aggregate) && aggregate > 0 && amounts.length === holdings.length && amounts.length ? sum / aggregate : null;
-    caption.textContent = `全部明细 ${holdings.length} 项 · 金额覆盖 ${format(cover, percent)}`;
+    const scope = Number.isFinite(cover) && Math.abs(cover - 1) <= 0.005 ? "全部明细" : "已取得明细";
+    title.textContent = "持有基金／ETF明细" + (select.value ?
+      holdings.length ? ` · ${scope} ${holdings.length}项 · 金额覆盖 ${format(cover, percent)}` : " · 仅汇总" : "");
+    caption.textContent = holdings.length
+      ? `${scope} ${holdings.length}项。明细合计 ${amounts.length ? format(sum) : dash} 元 · 同期基金投资总额 ${format(aggregate)} 元。`
+      : Number.isFinite(aggregate) ? `基金投资总额 ${format(aggregate)} 元。` : "";
     output.replaceChildren();
-    if (!holdings.length) {
-      output.append(element("p", "empty", "这个报告期暂无可核的持有基金及 ETF 明细。"));
-      if (Number.isFinite(aggregate)) output.append(element("p", "fund-disclosure-note", `该期基金投资汇总 ${format(aggregate)} 元。`));
-      return;
+    if (select.value && latestAssetDate && select.value < latestAssetDate) output.append(element("p", "fund-disclosure-note",
+      `所选明细为 ${select.value}，最新资产期为 ${latestAssetDate}。`));
+    if (holdings.length) {
+      const provenance = [report.source, report.announcementDate ? `公告 ${report.announcementDate}` : null,
+        report.observedAsOf ? `入库 ${report.observedAsOf}` : null].filter(Boolean).join(" · ");
+      output.append(holdingsTable(holdings), element("p", "fund-disclosure-note",
+        `${report.reportDate} · ${provenance}。运作方式和关联方标记以对应定期报告披露为准。`));
+    } else {
+      const status = aggregate === 0 ? "本期资产表可核对基金投资为零。" : "本期暂无可核对的逐只基金及 ETF 明细。";
+      output.append(element("p", "empty", status));
     }
-    const provenance = [report.source, report.announcementDate ? `公告 ${report.announcementDate}` : null,
-      report.observedAsOf ? `入库 ${report.observedAsOf}` : null].filter(Boolean).join(" · ");
-    output.append(holdingsTable(holdings), element("p", "fund-disclosure-note",
-      `${report.reportDate} · ${provenance} · 明细金额合计 ${amounts.length ? format(sum) : dash} 元 · 同期基金投资汇总 ${format(aggregate)} 元。运作方式和关联方标记以对应定期报告披露为准。`));
+    const source = documents.find(entry => entry.reportDate === select.value);
+    if (source && /^https:\/\/pdf\.dfcfw\.com\/pdf\/H2_AN\d+_\d+\.pdf$/i.test(source.url)) {
+      const link = element("a", null, "查看本期原报告");
+      link.href = source.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      output.append(link);
+    }
   }
   select.addEventListener("change", render);
   label.append(select);
-  details.append(element("h3", null, "持有基金／ETF明细"), caption, label, output);
+  details.append(title);
+  if (dates.length) details.append(label);
+  details.append(caption, output);
   result.append(trend, details);
   render();
   return result;
