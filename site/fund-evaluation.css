@@ -1,0 +1,114 @@
+.fund-evaluation > .fund-evaluation-heading {
+  align-items: end;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+}
+
+.fund-evaluation-heading > div > span {
+  color: var(--muted);
+  font-size: .76rem;
+  letter-spacing: .11em;
+}
+
+.fund-evaluation-heading h3 { margin: 4px 0 0; font-size: 1.6rem; }
+.fund-evaluation-heading label.evaluation-window-control { display: grid; gap: 5px; min-width: 150px; }
+.fund-evaluation-heading label.evaluation-window-control select { min-height: 36px; font: inherit; }
+.evaluation-lead { margin: 14px 2px 0; color: var(--muted); }
+.evaluation-output { display: grid; gap: 16px; margin-top: 16px; }
+
+.evaluation-audit-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--line);
+}
+
+.evaluation-audit-strip span {
+  flex: 1 1 190px;
+  padding: 10px 12px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  text-align: center;
+}
+
+.evaluation-dimension-grid, .evaluation-method-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.evaluation-dimension-card {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.evaluation-dimension-title {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-areas: "index title" "index copy";
+  column-gap: 10px;
+  align-items: start;
+}
+
+.evaluation-dimension-title > span {
+  grid-area: index;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: white;
+  background: var(--teal);
+  font-size: .84rem;
+}
+
+.evaluation-dimension-title > h3 { grid-area: title; margin: 0; font-size: 1.45rem; }
+.evaluation-dimension-title > p { grid-area: copy; margin: 3px 0 0; color: var(--muted); }
+
+.evaluation-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 0;
+}
+
+.evaluation-metrics > div, .evaluation-method-grid > div {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+}
+
+.evaluation-metrics dt, .evaluation-metrics small { color: var(--muted); }
+.evaluation-metrics dd { margin: 4px 0; font-size: 1.18rem; font-weight: 650; }
+.evaluation-metrics small { display: block; font-size: .86rem; }
+.evaluation-management { border-color: var(--line-strong); background: var(--surface-raised); }
+.evaluation-management h3, .evaluation-method h3 { margin: 0 0 6px; }
+.evaluation-management p, .evaluation-method-grid p, .evaluation-missing { color: var(--muted); }
+.evaluation-management-wrap { margin-top: 8px; overflow-x: auto; }
+.evaluation-management-table { width: 100%; min-width: 490px; border-collapse: collapse; text-align: left; }
+.evaluation-management-table :is(th, td) { padding: 8px 9px; border-block-end: 1px solid var(--line); }
+.evaluation-management-table th { background: var(--paper); }
+.evaluation-management-table td:nth-child(2) { font-weight: 650; }
+.evaluation-method-grid { gap: 10px; }
+.evaluation-method-grid strong { color: var(--teal); }
+.evaluation-method-grid p { margin: 3px 0 0; }
+
+@media (max-width: 880px) {
+  .evaluation-dimension-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 530px) {
+  .evaluation-dimension-card { padding: 13px; }
+  .evaluation-metrics, .evaluation-method-grid { grid-template-columns: minmax(0, 1fr); }
+}

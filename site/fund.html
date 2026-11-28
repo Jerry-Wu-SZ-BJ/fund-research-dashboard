@@ -8,8 +8,10 @@
   <title>基金详情 · 公募基金研究台</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="dashboard.css">
-  <link rel="stylesheet" href="fund.css">
-  <script type="module" src="fund.mjs"></script>
+  <link rel="stylesheet" href="fund.css?v=20261128.4">
+  <link rel="stylesheet" href="fund-evaluation.css?v=20261128.4">
+  <link rel="stylesheet" href="fund-tracking.css?v=20261128.4">
+  <script type="module" src="fund.mjs?v=20261128.4"></script>
 </head>
 <body>
   <a class="skip-link" href="#fund-main">跳到正文</a>
@@ -39,6 +41,10 @@
   </header>
   <main class="fund-content" id="fund-main" tabindex="-1">
     <a class="fund-back-link" id="back-to-list" href="./index.html#samples">← 返回基金列表</a>
+    <details class="fund-life-disclosure" id="fund-life-disclosure" hidden>
+      <summary id="fund-life-title">基金状态</summary>
+      <dl class="fund-meta" id="fund-life-details"></dl>
+    </details>
     <section class="fund-heading" aria-labelledby="fund-name">
       <div>
         <p class="fund-subline" id="fund-context" hidden></p>
@@ -52,9 +58,23 @@
       <button class="button" id="fund-retry" type="button" hidden>重新读取</button>
     </div>
     <div id="fund-data" hidden>
-      <div class="metric-grid fund-metric-grid" id="fund-metrics" aria-label="基金代表指标"></div>
-      <div class="fund-nav" role="tablist" aria-label="基金详情视图">
+      <div class="fund-nav" role="tablist" aria-label="基金分析功能">
       </div>
+      <section class="fund-section fund-subpanel fund-overview-panel" id="fund-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0" hidden>
+        <div class="panel fund-overview-summary-box">
+          <h2>基金概览</h2>
+          <p class="fund-overview-note" id="fund-overview-summary"></p>
+          <dl class="fund-date-strip" id="fund-dates" aria-label="各项数据对应日期"></dl>
+          <div class="metric-grid fund-metric-grid" id="fund-metrics" aria-label="基金代表指标"></div>
+        </div>
+        <div class="fund-overview-layout">
+          <section class="panel fund-chart-panel" aria-labelledby="fund-overview-chart-title">
+            <div class="section-head"><div><h3 id="fund-overview-chart-title">净值与回撤</h3><p>区间起点归一 · 悬停查看日期与回撤</p></div></div>
+            <div id="fund-overview-curve"><p class="empty">正在读取净值历史。</p></div>
+          </section>
+          <div id="fund-overview-recent"></div>
+        </div>
+      </section>
       <section class="fund-section fund-subpanel" id="fund-performance" role="tabpanel" aria-labelledby="tab-performance" tabindex="0" hidden>
         <div class="fund-performance-shell">
           <div class="fund-section-intro"><h2>业绩、超额与回撤</h2><p>先看净值表现，再核对分期限收益、回撤与经理任期。</p></div>
@@ -70,10 +90,9 @@
       <section class="fund-section fund-subpanel" id="fund-correlation" role="tabpanel" aria-labelledby="tab-correlation" tabindex="0" hidden><h2>相关性分析</h2><div class="fund-study-grid" data-studies="correlation"></div></section>
       <section class="fund-section fund-subpanel" id="fund-attribution" role="tabpanel" aria-labelledby="tab-attribution" tabindex="0" hidden><h2>业绩归因</h2><div class="fund-study-grid" data-studies="attribution"></div></section>
       <section class="fund-section fund-subpanel" id="fund-announcements" role="tabpanel" aria-labelledby="tab-announcements" tabindex="0" hidden><h2>公告原文</h2><div class="fund-study-grid" data-studies="announcements"></div></section>
-      <section class="fund-reference-notes" id="fund-overview" aria-labelledby="fund-notes-title">
+      <section class="fund-reference-notes" id="fund-notes" aria-labelledby="fund-notes-title">
         <details>
-          <summary id="fund-notes-title">数据口径</summary>
-          <dl class="fund-date-strip" id="fund-dates" aria-label="数据日期与版本"></dl>
+          <summary id="fund-notes-title">数据日期与计算口径</summary>
           <dl class="fund-meta" id="fund-identity"></dl>
           <p>本页净值随份额更新。产品规模、资产配置、持仓和久期分别使用页面所列的实际披露或模型日期。</p>
         </details>

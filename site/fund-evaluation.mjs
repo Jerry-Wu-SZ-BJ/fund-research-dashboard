@@ -1,9 +1,11 @@
 const bondCode = "CBA00101.CS";
 const equityCode = "000906.SH";
 const dayMs = 86400000;
-const formatPercent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 2 });
-const formatNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 });
-const number = (value, formatter) => Number.isFinite(value) ? formatter.format(value) : "—";
+const number = (value, digits, percent = false, signed = false) => {
+  if (!Number.isFinite(value)) return "—";
+  const amount = percent ? value * 100 : value;
+  return `${signed && value > 0 ? "+" : ""}${amount.toFixed(digits)}${percent ? "%" : ""}`;
+};
 const average = array => array.length ? array.reduce((sum, value) => sum + value, 0) / array.length : null;
 const compound = (items, key) => items.reduce((wealth, point) => wealth * (1 + point[key]), 1);
 
@@ -98,7 +100,7 @@ export function fiveDimensionMetrics(history, years) {
       trough = point;
     }
   }
-  const recovery = maxDrawdown === 0 ? trough : rows.find(point => point.date > trough.date && point.fund >= previousPeak.fund);
+  const recovery = rows.find(point => point.date > trough.date && point.fund >= previousPeak.fund);
   const up = capture(returns.filter(point => point.equity > 0));
   const down = capture(returns.filter(point => point.equity < 0));
   return {
@@ -108,72 +110,148 @@ export function fiveDimensionMetrics(history, years) {
     informationRatio: tracking > 1e-12 ? average(excess) / tracking * Math.sqrt(52) : null,
     maxDrawdown,
     downside: Math.sqrt(average(funds.map(item => Math.min(item, 0) ** 2)) * 52),
-    recoveryDate: recovery?.date, recoveryDays: recovery ? (Date.parse(recovery.date) - Date.parse(trough.date)) / dayMs : null,
+    recoveryDate: recovery?.date, recoveryDays: recovery ? (Date.parse(recovery.date) - Date.parse(previousPeak.date)) / dayMs : null,
     beta: equityBeta, betaVolatility: stdev(rollingBetas), betaCount: rollingBetas.length,
     up, down, captureRatio: Number.isFinite(up) && Number.isFinite(down) && Math.abs(down) > 1e-12 ? up / down : null,
   };
 }
 
-function dimensionsTable(name, entries) {
-  const card = node("article", null, "panel fund-study-card");
-  card.append(node("h3", name));
-  const list = node("dl", null, "fund-meta");
-  for (const [label, value] of entries) {
-    const row = node("div");
-    row.append(node("dt", label), node("dd", value));
-    list.append(row);
+function dimensionCard(index, name, guidance, metrics) {
+  const card = node("article", null, "evaluation-dimension-card");
+  const heading = node("div", null, "evaluation-dimension-title");
+  heading.append(node("span", String(index).padStart(2, "0")), node("h3", name), node("p", guidance));
+  const grid = node("dl", null, "evaluation-metrics");
+  for (const [label, value, note] of metrics) {
+    const metric = node("div");
+    metric.append(node("dt", label), node("dd", value), node("small", note));
+    grid.append(metric);
   }
-  card.append(list);
+  card.append(heading, grid);
   return card;
 }
 
+function managementPanel(data) {
+  const panel = node("article", null, "panel evaluation-management");
+  panel.append(node("h3", "05 · 管理能力（定性尽调）"), node("p", "只列有来源的定性证据，量化区保留原始指标。"));
+  const manager = (data.managers || []).map(item => {
+    if (typeof item === "string") return item;
+    return item?.name ? [item.name, item.startDate ? `${item.startDate} 起任` : null].filter(Boolean).join(" ") : null;
+  }).filter(Boolean).join("、") || "经理姓名缺失";
+  const checks = [
+    ["核心人物 · 从业年限", manager, "从业起点和历任履历待核"],
+    ["核心人物 · 产品评价", "本基金历史业绩", "同策略产品与决策归属待核"],
+    ["团队与协作 · 团队稳定性", "待尽调", "成员、变更和分工记录"],
+    ["团队与协作 · 协作模式", "待尽调", "投委会、风控与流程材料"],
+    ["公司平台 · 实力与文化", data.company || "公司字段缺失", "平台资源与制度的独立证据"],
+    ["公司平台 · 产品与资源倾斜", "待尽调", "产品定位与资源投入证据"],
+  ];
+  const wrap = node("div", null, "evaluation-management-wrap");
+  const table = node("table", null, "evaluation-management-table");
+  const head = node("thead");
+  const labels = node("tr");
+  for (const title of ["观察项", "当前可见信息", "仍需证据"]) labels.append(node("th", title));
+  head.append(labels);
+  const body = node("tbody");
+  for (const items of checks) {
+    const row = node("tr");
+    for (const item of items) row.append(node("td", item));
+    body.append(row);
+  }
+  table.append(head, body);
+  wrap.append(table);
+  panel.append(wrap);
+  return panel;
+}
+
+function methodologyPanel() {
+  const panel = node("article", null, "panel evaluation-method");
+  panel.append(node("h3", "方法与代理口径"));
+  const grid = node("div", null, "evaluation-method-grid");
+  const rows = [
+    ["同类代理", "使用复权净值及两条指数的共同观测。每周取最后共同有效日，周收益代理按 80% 中债新综合财富（总值）和 20% 中证800 合成。相邻有效周点收益按 52 周年化，审计行同时列出缺失日历周。"],
+    ["权益市场因子", "中证800用于 Jensen's Alpha、权益 Beta 和上下行捕获。滚动 Beta 以 26 个观测计算。修复天数从最大回撤对应的前高日起算。"],
+    ["持仓集中度", "同报告期可核季度前十大股票占基金净值权重的平方和。持仓报告期和公告日另列。"],
+    ["量化与定性", "各项指标独立展示。管理能力按可核履历与公开资料陈列，并列出尚待尽调的证据。"],
+  ];
+  for (const [title, desc] of rows) {
+    const block = node("div");
+    block.append(node("strong", title), node("p", desc));
+    grid.append(block);
+  }
+  panel.append(grid);
+  return panel;
+}
+
 export function evaluationPanel(data) {
-  if (!data?.nav || !data.indices?.length) return null;
-  const ownData = weeklyEvaluationRows(data.nav, data.indices);
-  if (!ownData.length) return null;
+  const published = data?.evaluation;
+  const ownData = published ? [] : weeklyEvaluationRows(data?.nav, data?.indices);
+  if (!published && !ownData.length) return null;
   const shell = node("section", null, "fund-study-wide fund-evaluation");
-  const header = node("div", null, "fund-section-intro fund-evaluation-heading");
-  const label = node("label", "评价窗口");
+  const header = node("div", null, "fund-evaluation-heading");
+  const label = node("label", "评价窗口", "evaluation-window-control");
   const window = node("select");
   for (const years of [1, 3, 5]) {
     const option = node("option", `近${years}年`);
     option.value = years;
     window.append(option);
   }
-  window.value = fiveDimensionMetrics(ownData, 3) ? "3" : "1";
+  window.value = "3";
   label.append(window);
-  header.append(node("h3", "固收+五维评价"), label);
-  const output = node("div", null, "fund-study-grid");
-  const method = node("details", null, "panel fund-study-fold");
-  method.append(node("summary", "方法与代理口径"), node("p",
-    "使用基金复权净值、中债新综合财富（总值）和中证800的共同周末观测。周收益代理为80%债券财富指数加20%中证800，权益β和上下行捕获只对中证800。管理能力按资料列举，保留待尽调项目。",
-    "fund-disclosure-note"));
-  shell.append(header, output, method);
-  const asPct = value => number(value, formatPercent);
-  const asDec = value => number(value, formatNumber);
-  const manager = (data.managers || []).map(item => item.name).filter(Boolean).join("、") || "待核";
+  const title = node("div");
+  title.append(node("span", "FIVE-DIMENSION PROFILE"), node("h3", "固收+五维评价"));
+  header.append(title, label);
+  const output = node("div", null, "evaluation-output");
+  output.setAttribute("aria-live", "polite");
+  shell.append(header, node("p",
+    "评价按收益能力、风控能力、策略稳定性、市场适应性和管理能力展开。量化部分使用本基金复权净值、两条市场指数和同期披露持股。",
+    "evaluation-lead"), output);
+  const sourceStart = published?.historyStart ?? ownData[0]?.date;
+  const sourceEnd = published?.historyEnd ?? ownData.at(-1)?.date;
 
   function paint() {
-    const value = fiveDimensionMetrics(ownData, Number(window.value));
-    if (!value) {
-      output.replaceChildren(node("p",
-        `选定窗口的完整共同周频历史不足。已发布共同观测范围 ${ownData[0].date} 至 ${ownData.at(-1).date}。`,
-        "panel fund-study-wide"));
-      return;
+    const selected = published ? published.windows?.[window.value] : fiveDimensionMetrics(ownData, Number(window.value));
+    const value = selected && (!selected.status || selected.status === "available") ? selected : null;
+    output.replaceChildren();
+    if (value) {
+      const hhi = published?.stockHhi;
+      const hasHhi = Number.isFinite(hhi?.value);
+      const hhiText = hasHhi ? hhi.value.toFixed(4) : "不适用 / 无当期披露";
+      const hhiDate = hhi?.announcementDate ? `公告 ${hhi.announcementDate}` : hhi?.observedAsOf ? `已核验 ${hhi.observedAsOf}` : null;
+      const hhiNote = [hhi?.reportDate, hasHhi ? hhiDate : hhi?.reason]
+        .filter(Boolean).join(" · ") || "同期前十大持股待核";
+      const audits = node("div", null, "evaluation-audit-strip");
+      const numeric = [value.rollingWinRate, value.alpha, value.informationRatio, value.maxDrawdown, value.downside,
+        value.beta, value.betaVolatility, hhi?.value, value.up, value.down, value.captureRatio].filter(Number.isFinite).length;
+      audits.append(node("span", `评价区间 ${value.start}—${value.end}`),
+        node("span", `${value.observations} 个共同周收益观测${value.missingWeeks ? ` · 空周 ${value.missingWeeks}` : ""}`),
+        node("span", `12 项量化指标中 ${numeric + 1} 项可解释`));
+      const grid = node("div", null, "evaluation-dimension-grid");
+      grid.append(
+        dimensionCard(1, "收益能力", "关注主动收益的持续性和效率", [
+          ["滚动胜率", number(value.rollingWinRate, 1, true), `${value.winsTotal} 个滚动窗口`],
+          ["Jensen's Alpha", number(value.alpha, 2, true, true), "中证800 · 年化"],
+          ["信息比率", number(value.informationRatio, 2), "相对 80/20 代理"]]),
+        dimensionCard(2, "风控能力", "观察损失深度、下行波动与修复效率", [
+          ["最大回撤（周频）", number(value.maxDrawdown, 2, true), `${value.start}—${value.end}`],
+          ["下行标准差", number(value.downside, 2, true), "周频年化"],
+          ["修复天数", Number.isFinite(value.recoveryDays) ? `${value.recoveryDays} 天` : "尚未修复",
+            value.recoveryDate ? `修复于 ${value.recoveryDate}` : "截至窗口终点"]]),
+        dimensionCard(3, "策略稳定性", "核对权益风险暴露、漂移与集中度", [
+          ["权益 Beta", number(value.beta, 3), "相对中证800"],
+          ["Beta 波动率", number(value.betaVolatility, 3), `${value.betaCount} 个 26 周窗口`],
+          ["前十大持股 HHI", hhiText, hhiNote]]),
+        dimensionCard(4, "市场适应性", "观察上涨参与和下跌防御", [
+          ["上涨捕获率", number(value.up, 1, true), "中证800 上涨周"],
+          ["下跌捕获率", number(value.down, 1, true), "中证800 下跌周"],
+          ["捕获比率", number(value.captureRatio, 2), "上涨捕获 / 下跌捕获"]]),
+      );
+      output.append(audits, grid);
+    } else {
+      const scope = sourceStart && sourceEnd ? `共同观测 ${sourceStart} 至 ${sourceEnd}` : "尚无有效共同观测";
+      const start = selected?.requiredStart ? `。所选窗口需要覆盖 ${selected.requiredStart}` : "";
+      output.append(node("p", `所选近 ${window.value} 年的完整共同周频历史不足。${scope}${start}。`, "panel evaluation-missing"));
     }
-    output.replaceChildren(
-      node("p", `${value.start} 至 ${value.end} · ${value.observations} 个共同周收益观测`, "fund-study-wide fund-disclosure-note"),
-      dimensionsTable("收益能力", [["滚动胜率", `${asPct(value.rollingWinRate)} · ${value.winsTotal} 个窗口`],
-        ["Jensen's Alpha（年化）", asPct(value.alpha)], ["信息比率", asDec(value.informationRatio)]]),
-      dimensionsTable("风控能力", [["最大回撤（周频）", asPct(value.maxDrawdown)], ["下行标准差（周频年化）", asPct(value.downside)],
-        ["修复天数", value.recoveryDate ? `${value.recoveryDays} 天 · ${value.recoveryDate}` : "窗口内尚未修复"]]),
-      dimensionsTable("策略稳定性", [["权益 Beta", asDec(value.beta)], ["Beta 波动率", `${asDec(value.betaVolatility)} · ${value.betaCount} 个26周窗口`],
-        ["前十大持股 HHI", "缺同报告期前十只证券权重"]]),
-      dimensionsTable("市场适应性", [["上涨捕获率", asPct(value.up)], ["下跌捕获率", asPct(value.down)],
-        ["上下行捕获比", asDec(value.captureRatio)]]),
-      dimensionsTable("管理能力（定性尽调）", [["现任经理", manager], ["基金管理公司", data.company || "待核"],
-        ["团队分工、从业和公司支持", "待公开资料核验"]]),
-    );
+    output.append(managementPanel(data), methodologyPanel());
   }
   paint();
   window.addEventListener("change", paint);
