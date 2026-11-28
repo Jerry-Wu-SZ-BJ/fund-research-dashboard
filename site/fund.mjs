@@ -5,7 +5,7 @@ import { selectionPanel } from "./fund-selection.mjs";
 import { campisiPanel } from "./fund-attribution.mjs";
 import { evaluationPanel } from "./fund-evaluation.mjs?v=20261128.4";
 import { holdingsPanel } from "./fund-holdings.mjs?v=20261128.4";
-import { announcementsPanel, managerPanel } from "./fund-manager.mjs?v=20261128.4";
+import { announcementsPanel } from "./fund-documents.mjs?v=20261128.5";
 import { trackingPanel } from "./fund-tracking.mjs?v=20261128.4";
 import { fundInvestmentsPanel } from "./fund-funds.mjs?v=20261128.4";
 import { readWorkspace, workspaceContains, workspaces } from "./workspace.mjs";
@@ -39,7 +39,8 @@ const tabsByWorkspace = {
 };
 const legacyTabs = {
   perf: "performance", assets: "allocation", alloc: "allocation", bonds: "bond-structure",
-  bond: "bond-structure", corr: "correlation", campisi: "attribution", documents: "announcements", consistency: "manager",
+  bond: "bond-structure", corr: "correlation", campisi: "attribution", documents: "announcements", consistency: "announcements",
+  manager: "announcements",
   portrait: "profile", stocks: "holdings", industry: "industries", rebalance: "rebalancing", tracking: "rebalancing",
   dimensions: "evaluation", "five-dimensions": "evaluation",
 };
@@ -192,7 +193,7 @@ function configureTabs(workspace) {
       target.dataset.studies = name;
       panel.append(element("h2", null, title), target);
       root.insertBefore(panel, insertionPoint);
-    } else if (!["overview", "performance"].includes(name)) panel.querySelector("h2").textContent = title;
+    } else if (!["overview", "performance", "announcements"].includes(name)) panel.querySelector("h2").textContent = title;
     panel.hidden = index !== 0;
     const tab = element("button", null, title);
     tab.type = "button";
@@ -540,7 +541,6 @@ const fieldAvailability = {
   selection: "本份额的基金优选结果尚未接入发布数据。",
   ipo: "当前版本暂无该份额的打新获配、锁定期及收益记录。",
   announcements: "当前版本暂无已绑定至该份额的报告或公告原文链接。",
-  manager: "当前版本暂无该份额可核验的定期报告正文和公告索引。",
   correlation: "当前版本暂无该份额与其他基金或代表指数的同频相关性结果。",
   rebalancing: "当前版本暂无可用的连续持仓披露或调仓明细。",
   simulation: "当前版本暂无该份额经核验的分披露期持仓模拟结果。",
@@ -563,7 +563,7 @@ function renderStudies(studies, disclosure, emptyText, fundResearch) {
       rebalancing: () => workspace === "active-equity"
         ? fundResearch?.tracking && trackingPanel(fundResearch.tracking, { name: fundResearch?.name, indices: fundResearch?.trackingIndices })
         : allocationShift(disclosure),
-      announcements: () => announcementsPanel(fundResearch?.manager),
+      announcements: () => fundResearch && announcementsPanel(fundResearch.documents),
       funds: () => fundResearch && fundInvestmentsPanel(fundResearch.fundInvestments),
     }[group]?.();
     const holdingsKind = { "bond-structure": "bonds", holdings: "stocks" }[group];
@@ -586,15 +586,6 @@ function renderStudies(studies, disclosure, emptyText, fundResearch) {
       const evaluation = evaluationPanel(fundResearch);
       if (evaluation) evaluation.id = "fund-evaluation";
       supplementary.push(evaluation);
-    }
-    if (group === "announcements") {
-      const manager = managerPanel(fundResearch?.manager);
-      if (manager) {
-        const details = fold("基金经理言行一致性", manager);
-        details.id = "fund-manager";
-        details.classList.add("fund-study-wide");
-        supplementary.push(details);
-      }
     }
     renderStudyCards(target, selected, [campisi, card, holdingsCard, ...supplementary], emptyText || fieldAvailability[group] || missing);
   }
@@ -655,7 +646,7 @@ function setupTabs() {
     const anchor = location.hash.slice(1);
     const hash = (anchor || new URLSearchParams(location.search).get("tab") || "").replace(/^(fund|panel)-/, "");
     const name = legacyTabs[hash] || hash;
-    const nestedTabs = { manager: "announcements", evaluation: "selection", convertibles: "bond-structure", ipo: "holdings" };
+    const nestedTabs = { evaluation: "selection", convertibles: "bond-structure", ipo: "holdings" };
     const target = byId(`fund-${name}`) || byId(anchor) || byId(`fund-${nestedTabs[name]}`);
     const panel = target?.closest('[role="tabpanel"]');
     select(tabs.find(item => item.getAttribute("aria-controls") === panel?.id) || tabs[0], false);
@@ -780,7 +771,7 @@ function launch() {
       definitions(byId("fund-dates"), timeline);
       renderRecent(disclosure, profile.holdings);
       renderStudies(profile.research, disclosure, undefined, { ...fundResearch, nav: profile.nav,
-        holdings: profile.holdings, manager: profile.manager, tracking: profile.tracking, evaluation: profile.evaluation,
+        holdings: profile.holdings, documents: profile.documents || profile.manager?.documents, tracking: profile.tracking, evaluation: profile.evaluation,
         fundInvestments: profile.fundInvestments });
       followTabHash();
     } catch (error) {
