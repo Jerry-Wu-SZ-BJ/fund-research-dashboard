@@ -1,0 +1,55 @@
+/* 修改主题时集中调整这里的语义颜色与字体。 */
+:root {
+  color-scheme: light;
+  --font-body: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: Georgia, "Songti SC", SimSun, serif;
+  --ink: #172d3c;
+  --muted: #506675;
+  --navy: #102c40;
+  --teal: #086c66;
+  --teal-soft: #e5f2ee;
+  --gold: #7e5919;
+  --gold-soft: #fbf1db;
+  --paper: #f0f4f3;
+  --surface: #fff;
+  --surface-raised: #f7faf9;
+  --line: #d8e4e4;
+  --line-strong: #bacdcb;
+  --rail: #102b3a;
+  --rail-line: #274553;
+  --rail-active: #23504f;
+  --rail-text: #e5eeeb;
+  --rail-muted: #b8cbd0;
+  --rail-accent: #79cfbc;
+  --positive: #9b482d;
+  --negative: #0a6a64;
+  --focus: #09766f;
+  --shadow: 0 5px 16px rgb(20 43 50 / 5%);
+  --drawdown: #b27e28;
+  --drawdown-fill: rgb(178 126 40 / 15%);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e2eceb;
+  --muted: #a8bfc3;
+  --navy: #e2edeb;
+  --teal: #7ad3c1;
+  --teal-soft: #244640;
+  --gold: #edc778;
+  --gold-soft: #48391d;
+  --paper: #121e25;
+  --surface: #1b2a32;
+  --surface-raised: #22343c;
+  --line: #364953;
+  --line-strong: #5c737a;
+  --rail: #101d26;
+  --rail-line: #2c414b;
+  --rail-active: #21453f;
+  --positive: #ffc095;
+  --negative: #83d8c4;
+  --focus: #80cfc0;
+  --shadow: 0 5px 16px rgb(0 0 0 / 10%);
+  --drawdown: #e5b968;
+  --drawdown-fill: rgb(229 185 104 / 17%);
+}
