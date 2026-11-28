@@ -223,27 +223,32 @@ function setMarketNavigation(workspace) {
 
 function renderFund(row, manifest, disclosure, metrics) {
   const name = row.name || row.code;
+  const shareMatch = row.code.endsWith(".OF") ? name.match(/^(.+?)([ACEFHIY])(?:类)?$/) : null;
+  const displayName = shareMatch ? shareMatch[1] : name;
   const assets = fundAssets(row, disclosure);
   const managers = managersText(disclosure?.managers);
-  document.title = `${name} · 基金详情`;
-  byId("fund-name").textContent = name;
+  const managerNames = (disclosure?.managers || []).map(manager => manager.name).filter(Boolean).join("、");
+  document.title = `${displayName} · 基金详细分析`;
+  byId("fund-name").textContent = displayName;
   const context = byId("fund-context");
   const life = typeof row.active !== "boolean" ? "状态待核" : row.active ? "存续" : "历史目录";
   const workspace = fundWorkspace(row.category);
-  context.replaceChildren(element("span", "fund-share-code", row.code), element("span", null, row.type || workspaces[workspace].label));
+  context.replaceChildren(element("span", "fund-share-code", row.code), element("span", null, row.category || workspaces[workspace].label));
   byId("fund-life-title").textContent = `基金状态：${life}`;
   definitions(byId("fund-life-details"), [
     ["类型", row.category || empty], ["成立日期", row.established || empty], ["终止日期", row.terminated || empty],
     ["资料来源", row.classificationSource || empty], ["数据版本", manifest.releaseId],
   ]);
   byId("fund-life-disclosure").hidden = false;
-  byId("fund-hero-description").textContent = [row.category, row.company].filter(Boolean).join(" · ");
+  byId("fund-hero-description").textContent = `净值及收益：${shareMatch ? `${shareMatch[2]}类` : row.isPrimary ? "代表份额" : "本份额"}（${row.code}）`;
+  byId("fund-hero-company").textContent = row.company || "";
   context.hidden = false;
   setMarketNavigation(workspace);
   const facts = byId("fund-head-facts");
   definitions(facts, [
-    [managers ? "现任经理" : "基金管理人", managers || row.company || empty],
-    [assets.asOf ? `合计规模 · ${assets.asOf}` : "合计规模", amount(assets.value)],
+    [managerNames ? "现任经理" : "基金管理人", managerNames || row.company || empty],
+    [assets.asOf ? `合计规模 · ${assets.asOf}` : "合计规模",
+      Number.isFinite(assets.value) ? `${(assets.value / 1e8).toFixed(1)}亿元` : empty],
   ]);
   facts.hidden = false;
   const identity = [
