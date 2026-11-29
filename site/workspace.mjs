@@ -37,6 +37,13 @@ export function workspaceContains(workspace, category) {
   return workspace === "all" || Boolean(workspaces[workspace]?.categories?.includes(category));
 }
 
+const quantitativeEquityFund = /量化|多因子|数据挖掘|智选|智胜|智航|智投|对冲|阿尔法/;
+
+export function workspaceListContains(workspace, row) {
+  return workspaceContains(workspace, row.category)
+    && (workspace !== "active-equity" || !quantitativeEquityFund.test(row.name || ""));
+}
+
 export function defaultSampleView(workspace) {
   return workspace === "pure-bond" ? "portfolio" : "all";
 }

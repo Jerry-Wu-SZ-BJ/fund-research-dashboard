@@ -68,7 +68,9 @@ export function allocationPeriods({ disclosure, tracking, holdings, fundInvestme
       source: "课题3基金财报资产配置",
     });
     if (/-disclosed-duration$/.test(study.id) || study.id === "report-disclosed-duration") {
-      write(data.get("报告期末") ?? data.get("披露久期报告期"), { duration: fromPublishedStudy(data.get("披露反推久期"), "年") });
+      write(data.get("报告期末") ?? data.get("披露久期报告期"), {
+        duration: fromPublishedStudy(data.get("披露反推久期"), "年"), durationSource: data.get("口径与来源"),
+      });
     }
   }
   if (disclosure) {
@@ -278,14 +280,15 @@ function stackChart(rows, layers, basis, width = 920, enhanced = false) {
   return host;
 }
 
-function lineChart(rows, layers, label, separateAxes = false) {
+function lineChart(rows, layers, label, { separateAxes = false, width = 800, selectedDate, onSelect } = {}) {
   const host = el("div", null, "fund-allocation-chart");
   if (!rows.length || !layers.length || !rows.some(row => layers.some(layer => isNumber(row[layer.key])))) {
     host.append(el("p", "暂无可得序列。", "fund-disclosure-note"));
     return host;
   }
-  const width = 800, height = separateAxes ? 300 : 178;
-  const left = 48, right = width - (separateAxes ? 142 : 20), top = 27, bottom = height - 30;
+  const height = separateAxes ? 300 : 178;
+  const compact = width < 600;
+  const left = 48, right = width - (separateAxes ? compact ? 108 : 142 : 20), top = 27, bottom = height - 30;
   const times = rows.map(row => Date.parse(row.date));
   const x = time => left + (times.at(-1) === times[0] ? .5 : (time - times[0]) / (times.at(-1) - times[0])) * (right - left);
   const geometry = values => {
@@ -304,7 +307,7 @@ function lineChart(rows, layers, label, separateAxes = false) {
     "aria-label": `${label}。左右方向键查看日期` });
   if (separateAxes) layers.forEach((layer, i) => {
     svg.append(svgNode("text", { x: i === 0 ? left : i === 1 ? right + 8 : width - 3, y: 13,
-      fill: layer.color, "text-anchor": i === 2 ? "end" : "start" }, layer.axis));
+      fill: layer.color, "text-anchor": i === 2 ? "end" : "start" }, compact ? layer.compactAxis ?? layer.axis : layer.axis));
   });
   for (let n = 0; n <= 4; n++) {
     const ordinate = top + n / 4 * (bottom - top);
@@ -317,7 +320,7 @@ function lineChart(rows, layers, label, separateAxes = false) {
     });
   }
   layers.forEach((layer, i) => {
-    if (!extents[i]) return;
+    if (!extents[i] || layer.hidden) return;
     const valid = rows.filter(row => isNumber(row[layer.key]));
     let previous = null;
     const d = valid.map(row => {
@@ -325,16 +328,17 @@ function lineChart(rows, layers, label, separateAxes = false) {
       previous = time;
       return `${cut ? "M" : "L"}${x(time).toFixed(2)},${y(row[layer.key], i).toFixed(2)}`;
     }).join(" ");
-    const props = { d, fill: "none", stroke: layer.color, "stroke-width": layer.key === "duration" ? 2.6 : 1.9 };
+    const props = { d, fill: "none", stroke: layer.color, "stroke-width": layer.key === "duration" ? 2.6 : 1.9,
+      "data-plot-series": layer.key };
     if (layer.dash) props["stroke-dasharray"] = layer.dash;
     svg.append(svgNode("path", props));
     if (valid.length === 1 || layer.observations) for (const row of valid) {
       const circle = svgNode("circle", { cx: x(Date.parse(row.date)), cy: y(row[layer.key], i), r: 3.8, fill: layer.color });
-      circle.append(svgNode("title", {}, `${row.date} ${layer.format(row[layer.key])}`));
+      circle.append(svgNode("title", {}, [row.date, layer.format(row[layer.key]), row[layer.source]].filter(Boolean).join(" · ")));
       svg.append(circle);
     }
   });
-  for (const i of new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1])) {
+  for (const i of new Set(compact ? [0, rows.length - 1] : [0, Math.floor((rows.length - 1) / 2), rows.length - 1])) {
     svg.append(svgNode("text", { x: x(times[i]), y: height - 8, "text-anchor": i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle" }, rows[i].date));
   }
   const slider = svgNode("line", { y1: top, y2: bottom, class: "fund-allocation-cursor" });
@@ -344,6 +348,7 @@ function lineChart(rows, layers, label, separateAxes = false) {
   function show(index) {
     position = Math.max(0, Math.min(rows.length - 1, index));
     const time = times[position];
+    onSelect?.(rows[position].date);
     slider.setAttribute("x1", x(time)); slider.setAttribute("x2", x(time));
     output.replaceChildren(el("strong", separateAxes ? `时间位置 ${rows[position].date}` : rows[position].date));
     for (const layer of layers) {
@@ -351,7 +356,8 @@ function lineChart(rows, layers, label, separateAxes = false) {
         !a || Math.abs(Date.parse(b.date) - time) < Math.abs(Date.parse(a.date) - time) ? b : a, null) : rows[position];
       const value = layer.format(valueRow?.[layer.key]);
       if (layer.hidden) continue;
-      const item = el("span", `${layer.label} ${value}${separateAxes && valueRow ? ` · 实际日期 ${valueRow.date}` : ""}`);
+      const item = el("span", [`${layer.label} ${value}`, separateAxes && valueRow ? `实际日期 ${valueRow.date}` : null,
+        separateAxes && valueRow?.[layer.source]].filter(Boolean).join(" · "));
       item.style.color = layer.color;
       output.append(item);
     }
@@ -368,7 +374,9 @@ function lineChart(rows, layers, label, separateAxes = false) {
     event.preventDefault(); show(target);
   });
   host.append(svg, output);
-  show(position);
+  const preferred = Date.parse(selectedDate);
+  show(Number.isFinite(preferred) ? times.reduce((best, time, i) =>
+    Math.abs(time - preferred) < Math.abs(times[best] - preferred) ? i : best, 0) : position);
   return host;
 }
 
@@ -532,18 +540,21 @@ function durationPlot(rows, yieldCurve, nav, pure) {
     if (!weekly.has(week) || weekly.get(week).date < point.date) weekly.set(week, point);
   }
   for (const point of weekly.values()) map.set(point.date, { ...map.get(point.date), date: point.date, yield: point.tenYear, spread: point.spreadBp });
+  if (!map.size) { card.append(el("p", "暂无可用久期历史。", "fund-disclosure-note")); return card; }
+  for (const date of [from, to]) if (day(date) && !map.has(date)) map.set(date, { date });
   const records = [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
-  if (!records.length) { card.append(el("p", "暂无可用久期历史。", "fund-disclosure-note")); return card; }
-  const duration = { key: "duration", label: "久期反推（年）", axis: "久期（年）", color: "#b99a54", format: value => unit(value, "年"), observations: true };
+  const duration = { key: "duration", label: "久期反推（年）", axis: "久期（年）", color: "#b99a54",
+    format: value => unit(value, "年"), source: "durationSource", observations: true };
   const rate = { key: "yield", label: pure ? "10Y国债收益率" : "10Y国债收益率（反向）", axis: pure ? "10Y（%）" : "10Y（%）↓",
-    color: "#b35342", format: value => unit(value, "%"), reverse: !pure, gap: 15 };
+    compactAxis: pure ? "10Y%" : "10Y%↓", color: "#b35342", format: value => unit(value, "%"), reverse: !pure, gap: 15 };
   const layers = pure ? [
     { key: "leverage", label: "杠杆", axis: "杠杆（倍）", color: "#17324d", format: value => unit(value, "倍"), observations: true },
     duration, rate,
-  ] : [duration, rate, { key: "spread", label: "10Y−1Y期限利差", axis: "利差（bp）↑", color: "#527fa1", format: value => unit(value, "bp"), gap: 15, dash: "7 3 2 3" }];
+  ] : [duration, rate, { key: "spread", label: "10Y−1Y期限利差", axis: "利差（bp）↑", compactAxis: "利差bp↑",
+    color: "#527fa1", format: value => unit(value, "bp"), gap: 15, dash: "7 3 2 3" }];
   const chart = el("div");
   if (pure) {
-    card.append(lineChart(records, layers, title, true),
+    card.append(lineChart(records, layers, title, { separateAxes: true }),
       el("p", "杠杆按总资产除以净资产。久期为实际披露反推点。国债收益率是宏观利率对照。", "fund-disclosure-note"));
     return card;
   }
@@ -554,7 +565,7 @@ function durationPlot(rows, yieldCurve, nav, pure) {
   const a = el("input"), b = el("input"), reset = el("button", "↺ 重置区间", "button");
   reset.type = "button";
   const limit = records.length - 1;
-  let left = 0, right = limit;
+  let left = 0, right = limit, selectedDate = records[limit].date, plotWidth = 0;
   for (const [input, name, value] of [[a, "起始", left], [b, "结束", right]]) {
     const label = el("label", name);
     Object.assign(input, { type: "range", min: "0", max: String(limit), value: String(value) });
@@ -563,14 +574,16 @@ function durationPlot(rows, yieldCurve, nav, pure) {
   }
   range.append(reset);
   const paint = () => {
-    chart.replaceChildren(lineChart(records.slice(left, right + 1), layers.map(layer => layer.hidden
-      ? { ...layer, key: `hidden-${layer.key}` } : layer), "久期、反向10年国债收益率与10Y减1Y利差", true));
+    plotWidth = Math.max(340, Math.round(chart.clientWidth || 800));
+    chart.replaceChildren(lineChart(records.slice(left, right + 1), layers, "久期、反向10年国债收益率与10Y减1Y利差",
+      { separateAxes: true, width: plotWidth, selectedDate, onSelect: date => { selectedDate = date; } }));
     a.value = left;
     b.value = right;
   };
   for (const layer of layers) {
     const button = el("button", layer.label, "button");
     button.type = "button";
+    if (layer.dash) button.classList.add("fund-allocation-legend-dashed");
     button.setAttribute("aria-pressed", "true");
     button.style.setProperty("--asset-color", layer.color);
     button.addEventListener("click", () => { layer.hidden = !layer.hidden; button.setAttribute("aria-pressed", String(!layer.hidden)); paint(); });
@@ -581,6 +594,13 @@ function durationPlot(rows, yieldCurve, nav, pure) {
   reset.addEventListener("click", () => { left = 0; right = limit; paint(); });
   card.append(legend, chart, range, el("p", "金色点为可得披露反推值。连线连接观测。10Y使用反向百分比轴，10Y−1Y使用正常基点轴。市场取每周最后同日有效值，读数显示各自实际日期。", "fund-disclosure-note"));
   paint();
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => {
+      if (!chart.isConnected) { observer.disconnect(); return; }
+      if (chart.clientWidth > 0 && Math.abs(Math.max(340, Math.round(chart.clientWidth)) - plotWidth) > 1) paint();
+    });
+    observer.observe(chart);
+  }
   return card;
 }
 

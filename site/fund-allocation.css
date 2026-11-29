@@ -88,12 +88,16 @@
 .fund-allocation-bar > span:nth-child(2) { height: 9px; overflow: hidden; background: var(--surface-raised); border-radius: 2px; }
 .fund-allocation-bar i { display: block; height: 100%; border-radius: inherit; }
 .fund-allocation-bar strong { text-align: right; }
-.fund-allocation-duration-legend { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 8px 0 4px; }
-.fund-allocation-duration-legend button { min-height: 24px; border: 0; padding: 2px 0; background: transparent; font-size: 11px; }
-.fund-allocation-duration-legend button::before { display: inline-block; width: 16px; height: 2px; margin: 0 5px 2px 0; background: var(--asset-color); content: ""; }
+.fund-allocation-duration-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 12px 0; }
+.fund-allocation-duration-legend button { min-height: 24px; border: 0; padding: 4px; background: transparent; color: var(--asset-color); font-size: 12px; }
+.fund-allocation-duration-legend button::before { display: inline-block; width: 18px; margin: 0 5px 3px 0; border-top: 2px solid var(--asset-color); content: ""; }
+.fund-allocation-duration-legend button.fund-allocation-legend-dashed::before { border-top-style: dashed; }
 .fund-allocation-duration-legend button[aria-pressed="false"] { opacity: .4; }
-.fund-allocation-duration-sliders { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
-.fund-allocation-duration-sliders label { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+.fund-allocation-duration-legend + div .fund-allocation-readout {
+  flex-direction: column; gap: 0; min-height: 88px; margin: 8px 0; font-size: 12px; line-height: 1.7;
+}
+.fund-allocation-duration-sliders { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }
+.fund-allocation-duration-sliders label { display: flex; flex: 1; align-items: center; gap: 5px; min-width: 140px; white-space: nowrap; color: var(--muted); }
 .fund-allocation-duration-sliders input { width: 100%; min-width: 20px; accent-color: #a2834f; }
 .fund-allocation-duration-sliders button { min-height: 26px; padding: 3px 7px; font-size: 11px; }
 

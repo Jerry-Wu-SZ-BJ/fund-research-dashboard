@@ -1,10 +1,10 @@
-import { loadModule, loadSnapshot, queryFunds, queryResearch } from "./data.mjs?v=20261129.4";
+import { loadActiveEquityAsOf, loadModule, loadSnapshot, queryFunds, queryResearch } from "./data.mjs?v=20261129.6";
 import { renderClassResearch } from "./class-market.mjs?v=20261129.4";
 import { renderPureMarket } from "./pure-market.mjs?v=20261128.5";
 import { enhancedCells, industryWeights, managerNames, workspaceColumns, workspaceWidths } from "./class-table.mjs?v=20261128.5";
 import { renderOverviewContext } from "./overview.mjs?v=20261128.5";
 import { defaultSampleView, fundDetailLink, matchesAssetScale, pageSizes, periods, readWorkspace, sampleViews, scales, sortKeys,
-  industryLevels, validDate, workspaceContains, workspaceParameters, workspaceRoute, workspaces } from "./workspace.mjs?v=20261128.5";
+  industryLevels, validDate, workspaceContains, workspaceListContains, workspaceParameters, workspaceRoute, workspaces } from "./workspace.mjs?v=20261129.6";
 
 const byId = id => document.getElementById(id);
 const countFormat = new Intl.NumberFormat("zh-CN");
@@ -28,6 +28,7 @@ const moduleStates = {
 
 let snapshot = null;
 let catalog = makeCatalog([]);
+let equityAsOfPositions = null;
 let categoryBasis = "products";
 let showAllCategories = false;
 let refreshController;
@@ -373,10 +374,9 @@ function indexPool(rows, source) {
   return { products, shares };
 }
 
-function makeCatalog(rows, source) {
-  const current = indexPool(rows.filter(row => row.active !== false), source);
+function returnPositions(products) {
   const peers = new Map();
-  for (const { data } of current.products) {
+  for (const { data } of products) {
     if (!data.category || !data.navDate || !Number.isFinite(data.ret1y)) continue;
     const key = `${data.category}|${data.navDate}`;
     if (!peers.has(key)) peers.set(key, []);
@@ -391,14 +391,19 @@ function makeCatalog(rows, source) {
       positions.set(row.code, place);
     });
   }
+  return positions;
+}
+
+function makeCatalog(rows, source) {
+  const current = indexPool(rows.filter(row => row.active !== false), source);
   return {
-    current, all: indexPool(rows, source), positions,
+    current, all: indexPool(rows, source), positions: returnPositions(current.products),
     codes: new Map(rows.map(row => [row.code, row])),
   };
 }
 
 function comparableReturnPosition(data) {
-  const place = catalog.positions.get(data.code);
+  const place = (equityAsOfPositions || catalog.positions).get(data.code);
   return place ? `同类前${Math.ceil(place[0] / place[1] * 100)}% · ${integer(place[1])}只` : "";
 }
 
@@ -436,23 +441,50 @@ function syncWeightSort() {
   }
 }
 
+function equityAsOfSelection() {
+  if (!snapshot || snapshot.apiUrl || filters.workspace !== "active-equity" || filters.navDate === "latest"
+    || filters.navDate === snapshot.overview.summary.navDate) return null;
+  return snapshot.equityHistory?.get(filters.navDate) || { status: "unavailable" };
+}
+
+function requestEquityAsOf() {
+  if (!equityAsOfSelection()) return null;
+  const source = snapshot;
+  const cutoff = filters.navDate;
+  if (!source.manifest.activeEquityAsOf?.[cutoff]) return equityAsOfSelection();
+  source.equityHistory ||= new Map();
+  if (!source.equityHistory.has(cutoff)) {
+    const state = { status: "pending" };
+    source.equityHistory.set(cutoff, state);
+    loadActiveEquityAsOf(source, cutoff, AbortSignal.timeout(20000)).then(data => {
+      Object.assign(state, data ? { status: "ready", data } : { status: "unavailable" });
+    }, () => {
+      state.status = "error";
+    }).then(() => {
+      if (snapshot === source && filters.workspace === "active-equity" && filters.navDate === cutoff) renderSamples();
+    });
+  }
+  return source.equityHistory.get(cutoff);
+}
+
 function syncListControls() {
   const online = Boolean(snapshot?.apiUrl);
   const historical = filters.navDate !== "latest";
+  const canFilterAsOf = equityAsOfSelection()?.status === "ready";
   const marketDate = snapshot?.overview?.summary?.navDate || snapshot?.overview?.summary?.marketNavDate;
   const date = byId("fund-nav-date");
   date.value = historical ? filters.navDate : validDate(marketDate) ? marketDate : "";
   date.max = validDate(marketDate) ? marketDate : "";
   date.disabled = online;
   byId("reset-nav-date").hidden = !historical || online;
-  for (const id of ["fund-period", "fund-min-return", "fund-max-drawdown"]) byId(id).disabled = online || historical;
+  for (const id of ["fund-period", "fund-min-return", "fund-max-drawdown"]) byId(id).disabled = online || (historical && !canFilterAsOf && filters.navDate !== marketDate);
   const configured = filters.minReturn || filters.maxDrawdown || filters.scale;
   byId("joint-filter").querySelector("summary").textContent = `收益 / 回撤 / 规模${configured ? " · 已设" : ""}`;
   const count = [filters.pool === "all", filters.age, filters.dataRange, filters.weightName].filter(Boolean).length;
   byId("more-filters").querySelector("summary").textContent = `更多筛选${count ? `（${count}）` : ""}`;
   byId("joint-size-label").textContent = historical ? "合计规模（最新披露）" : "合计规模";
   const note = "条件同时生效。回撤输入损失幅度（如 5 表示不超过 5%）。缺失或区间不足显示“—”。规模采用各基金披露日。";
-  byId("joint-filter-note").textContent = historical ? `历史日期保留本版匹配记录。收益和回撤条件在最新日期生效。${note}` : note;
+  byId("joint-filter-note").textContent = historical && !canFilterAsOf && filters.navDate !== marketDate ? `历史日期需要可核的净值指标。${note}` : note;
   byId("clear-joint-filter").disabled = online || (!filters.minReturn && !filters.maxDrawdown);
   for (const id of ["fund-assets-range", "fund-joint-assets"]) {
     const select = byId(id);
@@ -580,6 +612,8 @@ function fundDisclosure(code) {
 }
 
 function supplementaryMetrics(row) {
+  const historical = equityAsOfSelection()?.data?.rows[row.code];
+  if (historical && historical.navDate === row.navDate) return historical;
   const extra = snapshot?.tableContext?.metricsByCode[row.code];
   return extra?.navDate === row.navDate ? extra : null;
 }
@@ -877,22 +911,55 @@ function openComparison() {
 function renderSamples(debounce = false) {
   if (!snapshot) return;
   renderSampleHeader();
-  syncListControls();
   if (snapshot.apiUrl) {
+    syncListControls();
     requestSamplePage(debounce);
     return;
   }
-  const pool = catalog[filters.pool][filters.basis].filter(({ data }) => workspaceContains(filters.workspace, data.category));
+  const history = requestEquityAsOf();
+  syncListControls();
+  equityAsOfPositions = null;
+  if (history && history.status !== "ready") {
+    const message = {
+      pending: "正在读取所选日期的主动权益净值指标。",
+      unavailable: "该日期还没有可用的主动权益净值指标快照。",
+      error: "历史净值指标读取失败，可重新检查数据版本再试。",
+    }[history.status];
+    byId("sample-rows").replaceChildren(spanCell(message, tableColumns().length));
+    byId("sample-count").textContent = message;
+    byId("sample-basis").textContent = "";
+    byId("page-status").textContent = "";
+    byId("prev-page").disabled = true;
+    byId("next-page").disabled = true;
+    byId("sample-table").setAttribute("aria-busy", String(history.status === "pending"));
+    renderFilterChips();
+    syncTableScroll();
+    saveFilters();
+    return;
+  }
+  byId("sample-table").setAttribute("aria-busy", "false");
   const key = filters.query.trim().toLocaleLowerCase("zh-CN");
   const latestDate = snapshot.overview.summary.navDate || snapshot.overview.summary.marketNavDate;
-  const historical = filters.navDate !== "latest";
+  const historical = filters.navDate !== "latest" && filters.navDate !== latestDate;
   const targetDate = historical ? filters.navDate : latestDate;
+  const pool = catalog[filters.pool][filters.basis].filter(({ data }) => workspaceListContains(filters.workspace, data)
+    && (!history || ((!data.established || data.established <= targetDate)
+      && (filters.pool !== "current" || !data.terminated || data.terminated > targetDate))));
   const ageLimit = targetDate && filters.age ? `${Number(targetDate.slice(0, 4)) - Number(filters.age)}${targetDate.slice(4)}` : null;
   const periodField = periods[filters.period][1];
-  const datePool = pool.filter(({data}) => {
-    if (filters.category && data.category !== filters.category) return false;
-    return ((!historical && filters.pool === "all") || !targetDate || data.navDate === targetDate);
-  });
+  const datePool = [];
+  for (const record of pool) {
+    const { data } = record;
+    if (filters.category && data.category !== filters.category) continue;
+    if (history) {
+      const actual = history.data.rows[data.code];
+      if (!actual || actual.navDate !== targetDate) continue;
+      datePool.push({ ...record, data: { ...data, ...actual, navFresh: true } });
+    } else if ((!historical && filters.pool === "all") || !targetDate || data.navDate === targetDate) {
+      datePool.push(record);
+    }
+  }
+  if (history && filters.basis === "products") equityAsOfPositions = returnPositions(datePool);
   const available = datePool.filter(({ data, search }) => {
     if ((key && !search.includes(key))
       || (ageLimit && !(data.established && data.established <= ageLimit)) || !matchesAssetScale(filters.scale, newestAssets(data)[0])) return false;
@@ -901,7 +968,7 @@ function renderSamples(debounce = false) {
     if (filters.dataRange === "holdings" && !(disclosure?.holdingsDate && disclosure.holdingsDate === disclosure.asOf)) return false;
     const nav = supplementaryMetrics(data);
     const ret = nav?.[periodField] ?? data[periodField], draw = nav?.[periodField.replace("ret", "mdd")] ?? data[periodField.replace("ret", "mdd")];
-    return historical || (filters.minReturn === "" || (Number.isFinite(ret) && ret * 100 >= Number(filters.minReturn)))
+    return (historical && !history) || (filters.minReturn === "" || (Number.isFinite(ret) && ret * 100 >= Number(filters.minReturn)))
       && (filters.maxDrawdown === "" || (Number.isFinite(draw) && -draw * 100 <= Number(filters.maxDrawdown)));
   });
   available.sort(compareRows);
@@ -952,7 +1019,8 @@ function displaySamplePage(visible, total, poolTotal, page, size, dateTotal) {
   if (filters.view === "performance" && report) notes.push(`本版资产净值报告期 ${report}。`);
   if (filters.view === "portfolio" || filters.view === "all") notes.push("披露项目按基金自己的报告期列示。— 表示缺少可核数据。");
   if (filters.view === "changes") notes.push("仅列示前后期均有可核数据的变化。权重变化单位为百分点。");
-  if (filters.navDate !== "latest") notes.push(`仅筛选末值日期为 ${filters.navDate} 的份额。区间指标沿用这些份额的本版计算值。`);
+  if (equityAsOfSelection()?.status === "ready") notes.push(`区间收益和回撤用截至 ${filters.navDate} 的净值重算。披露字段使用基金的实际报告期。`);
+  else if (filters.navDate !== "latest") notes.push(`净值截止日为 ${filters.navDate}。`);
   if (snapshot.apiUrl && filters.level === "sector") notes.push("限量查询按当前页分类分段。");
   byId("sample-basis").textContent = notes.join("");
   byId("list-sort-state").textContent = filters.sort === "industry" ? `${filters.weightName}权重 · ${filters.direction === "asc" ? "由低到高" : "由高到低"}`
@@ -995,7 +1063,9 @@ function renderFilterChips() {
   container.hidden = chips.length === 0;
   const note = byId("historical-date-note");
   note.hidden = filters.navDate === "latest";
-  note.textContent = `净值截至 ${filters.navDate}。此版本列示末次净值与所选日期相同的份额，资产和持仓按各自报告期显示。`;
+  note.textContent = equityAsOfSelection()
+    ? `净值截至 ${filters.navDate}。对账名单使用该日实际有净值的代表份额，资产和持仓各按实际报告期显示。`
+    : `净值截至 ${filters.navDate}。资产和持仓按各自报告期显示。`;
 }
 
 function overviewReturnState() {

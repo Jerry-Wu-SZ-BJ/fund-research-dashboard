@@ -157,6 +157,17 @@ export async function loadSnapshot(signal, { includeTable = true, includeMarketE
   return { manifest, manifestUrl, overview, funds, research, status, marketContext, tableContext, profileCache: new Map() };
 }
 
+export async function loadActiveEquityAsOf(snapshot, cutoff, signal) {
+  const { manifest, manifestUrl } = snapshot;
+  if (!manifestUrl || !/^\d{4}-\d{2}-\d{2}$/.test(cutoff)
+    || !/^[0-9A-Za-z][0-9A-Za-z-]{2,79}$/.test(manifest.releaseId)) return null;
+  const path = `./releases/${manifest.releaseId}/active-equity-asof-${cutoff}.json.gz`;
+  if (manifest.activeEquityAsOf?.[cutoff]?.path !== path) return null;
+  return loadSupplement(manifestUrl, path, signal, data => data?.schemaVersion === 1
+    && data.releaseId === manifest.releaseId && data.asOf === cutoff && data.rows
+    && !Array.isArray(data.rows) && typeof data.rows === "object", true);
+}
+
 export async function queryFunds(snapshot, parameters, signal) {
   const { releaseId } = snapshot.manifest;
   const data = await requestQuery(snapshot.apiUrl, "funds", { ...parameters, version: releaseId }, signal);

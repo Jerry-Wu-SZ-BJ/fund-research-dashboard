@@ -38,6 +38,17 @@
   align-items: stretch;
 }
 
+.fund-convertible-feature-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.fund-convertible-feature-series { min-width: 0; }
+.fund-convertible-feature-chart { display: block; width: 100%; max-height: 230px; margin: 8px auto; }
+.fund-convertible-feature-chart text { fill: var(--muted); font: 15px var(--font-body); }
+
 .fund-report-switch,
 .fund-stock-toolbar {
   display: flex;
@@ -355,7 +366,8 @@
 }
 
 @media (max-width: 899px) {
-  .fund-disclosed-holding-pair {
+  .fund-disclosed-holding-pair,
+  .fund-convertible-feature-pair {
     grid-template-columns: minmax(0, 1fr);
   }
   .fund-holding-valuation {

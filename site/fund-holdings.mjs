@@ -960,41 +960,112 @@ function stockDisclosureViews(reports) {
 function convertibleFeaturePanel(reports) {
   const card = reportCard("转债高级特征");
   const [label, select] = reportPicker("数据视图", reportOptions(reports));
+  const series = [
+    { title: "转债估值与交易特征", fields: convertibleFields.slice(0, 3), selected: "conversionPremium" },
+    { title: "转债对应正股特征", fields: convertibleFields.slice(3), selected: "underlyingPeTtm" },
+  ];
+  const history = [...reports].sort((left, right) => left.reportDate.localeCompare(right.reportDate)).map(report => ({
+    report,
+    features: new Map(convertibleFields.map(([, key]) => [key, weightedConvertibleFeature(report, key)])),
+  }));
   const output = el("div");
   card.append(label, output);
   const draw = () => {
-    const report = reports.find(report => report.reportDate === select.value);
-    output.replaceChildren(report ? convertibleSummary(report) :
-      el("p", "fund-disclosure-note", "该视图暂无同期持仓或行情。"));
+    const current = history.find(({ report }) => report.reportDate === select.value);
+    if (!current) {
+      output.replaceChildren(el("p", "fund-disclosure-note", "该视图暂无同期持仓或行情。"));
+      return;
+    }
+    const { report } = current;
+    const throughReport = history.filter(entry => entry.report.reportDate <= report.reportDate);
+    output.replaceChildren(el("p", "fund-disclosure-note", `持仓与特征报告期 ${report.reportDate} · 披露转债占净资产 ${formatted(report.metrics.totalWeight, percent)} · 资产表全部转债 ${formatted(report.metrics.assetConvertibleWeight, percent)}`),
+      ...series.map(group => convertibleFeatureSection(group, current, throughReport)));
   };
   select.addEventListener("change", draw);
   draw();
   return card;
 }
 
-function convertibleSummary(report) {
-  const featureTable = (fields, denominator) => fields.map(([caption, key, formatter]) => {
-    const valid = report.rows.filter(row => Number.isFinite(row.features?.[key]) && Number.isFinite(row.weight) && row.weight > 0);
-    const total = valid.reduce((sum, row) => sum + row.weight, 0);
-    const value = total ? valid.reduce((sum, row) => sum + row.weight * row.features[key], 0) / total : null;
-    const dateKey = key === "underlyingVolatility12m" ? "volatilityDate" :
-      key.startsWith("underlying") ? "underlyingValuationDate" : "quoteDate";
-    const dates = [...new Set(valid.map(row => row.features?.[dateKey]).filter(Boolean))].sort();
-    const date = dates.length === 1 ? dates[0] : dates.length ? dates[0] + " ～ " + dates.at(-1) : missing;
-    return [caption, formatted(value, formatter), formatter === percent ? "百分比" : key === "conversionPrice" ? "元" : "倍",
-      formatted(report.metrics.totalWeight > 0 ? total / report.metrics.totalWeight : null, percent),
-      formatted(denominator > 0 ? total / denominator : null, percent), date];
-  });
-  const panel = el("div");
+function weightedConvertibleFeature(report, key) {
+  const valid = report.rows.filter(row => Number.isFinite(row.features?.[key]) && Number.isFinite(row.weight) && row.weight > 0);
+  const weight = valid.reduce((sum, row) => sum + row.weight, 0);
+  const value = weight ? valid.reduce((sum, row) => sum + row.weight * row.features[key], 0) / weight : null;
+  const dateKey = key === "underlyingVolatility12m" ? "volatilityDate" :
+    key.startsWith("underlying") ? "underlyingValuationDate" : "quoteDate";
+  const dates = [...new Set(valid.map(row => row.features[dateKey]).filter(Boolean))].sort();
+  const quotes = dates.length > 1 ? `${dates[0]} ～ ${dates.at(-1)}` : dates[0] || missing;
+  return { value, weight, quotes };
+}
+
+function convertibleFeatureSection(group, { report, features }, history) {
+  const panel = reportCard(group.title);
+  const split = el("div", "fund-convertible-feature-pair");
+  const graphic = el("div", "fund-convertible-feature-series");
+  graphic.setAttribute("role", "group");
+  graphic.setAttribute("aria-label", group.title + "历史");
+  const [controlLabel, selector] = reportPicker("历史指标", group.fields.map(([caption, key]) => [key, caption]));
+  selector.value = group.selected;
+  const chart = el("div");
+  graphic.append(controlLabel, chart);
   const header = ["特征", "市值加权均值", "单位", "有该项数据的转债占已披露转债比例", "有该项数据的转债占全部转债比例", "实际行情日"];
   const denominator = report.metrics.assetConvertibleWeight;
-  panel.append(el("p", "fund-disclosure-note", `持仓与特征报告期 ${report.reportDate} · 披露转债占净资产 ${formatted(report.metrics.totalWeight, percent)} · 资产表全部转债 ${formatted(denominator, percent)}`),
-    renderRows(header, featureTable(convertibleFields.slice(0, 3), denominator)));
-  const underlying = reportCard("转债对应正股特征");
-  underlying.append(renderRows(header, featureTable(convertibleFields.slice(3), denominator)),
-    el("p", "fund-disclosure-note", "正股按转债披露权重加权。行情取报告期当日或此前七天内的最近有效值。正股波动率采用 252 个交易日复权收益。"));
-  panel.append(underlying);
+  const rows = group.fields.map(([caption, key, formatter]) => {
+    const { value, weight, quotes } = features.get(key);
+    return [caption, formatted(value, formatter), formatter === percent ? "百分比" : key === "conversionPrice" ? "元" : "倍",
+      formatted(report.metrics.totalWeight > 0 ? weight / report.metrics.totalWeight : null, percent),
+      formatted(denominator > 0 ? weight / denominator : null, percent), quotes];
+  });
+  split.append(renderRows(header, rows), graphic);
+  panel.append(split, el("p", "fund-disclosure-note", group.fields[0][1].startsWith("underlying")
+    ? "正股按转债披露权重加权。行情取报告期当日或此前七天内的最近有效值。正股波动率采用 252 个交易日复权收益。"
+    : "市值加权范围为当期可核验的披露转债。覆盖率分别使用已披露转债与资产表全部转债作分母。"));
+  const draw = () => {
+    const [caption, key, formatter] = group.fields.find(([, field]) => field === selector.value);
+    const points = history.map(({ report, features }) => ({ date: report.reportDate, value: features.get(key).value }));
+    chart.replaceChildren(convertibleFeatureChart(caption, key, formatter, points));
+  };
+  selector.addEventListener("change", () => { group.selected = selector.value; draw(); });
+  draw();
   return panel;
+}
+
+function convertibleFeatureChart(caption, field, formatter, points) {
+  const valid = points.filter(point => Number.isFinite(point.value));
+  const host = el("div");
+  if (!valid.length) {
+    host.append(el("p", "fund-disclosure-note", "所选报告期及之前暂无有效历史数据。"));
+    return host;
+  }
+  const start = Date.parse(points[0].date), span = Date.parse(points.at(-1).date) - start;
+  const values = valid.map(point => point.value);
+  const low = Math.min(...values), high = Math.max(...values);
+  const topLabel = formatted(high, formatter), bottomLabel = formatted(low, formatter);
+  const left = Math.max(48, 15 + 9 * Math.max(topLabel.length, bottomLabel.length));
+  const x = date => left + (span ? (Date.parse(date) - start) / span : .5) * (740 - left);
+  const y = value => 145 - (high === low ? .5 : (value - low) / (high - low)) * 118;
+  const axis = svgNode("svg", { class: "fund-convertible-feature-chart", viewBox: "0 0 780 180", role: "img",
+    "aria-label": `${caption}历史曲线`, "data-feature-series": field });
+  axis.append(svgNode("path", { d: `M${left} 20V145H740`, fill: "none", stroke: "#d5dce1" }),
+    svgNode("text", { x: left - 8, y: 23, "text-anchor": "end" }, topLabel),
+    svgNode("text", { x: left - 8, y: 146, "text-anchor": "end" }, bottomLabel),
+    svgNode("text", { x: left, y: 170 }, points[0].date));
+  if (span) axis.append(svgNode("text", { x: 740, y: 170, "text-anchor": "end" }, points.at(-1).date));
+  let path = "", priorQuarter = null;
+  const markers = [];
+  for (const { date, value } of points) {
+    if (!Number.isFinite(value)) { priorQuarter = null; continue; }
+    const quarter = Number(date.slice(0, 4)) * 4 + Math.floor((Number(date.slice(5, 7)) - 1) / 3);
+    const join = priorQuarter != null && quarter - priorQuarter === 1;
+    path += `${join ? "L" : "M"}${x(date).toFixed(2)},${y(value).toFixed(2)}`;
+    priorQuarter = quarter;
+    const dot = svgNode("circle", { cx: x(date), cy: y(value), r: 3, fill: "#8f6d42", "data-feature-date": date });
+    dot.append(svgNode("title", {}, `${date} · ${caption} ${formatted(value, formatter)}`));
+    markers.push(dot);
+  }
+  axis.append(svgNode("path", { d: path, fill: "none", stroke: "#8f6d42", "stroke-width": 2,
+    "vector-effect": "non-scaling-stroke", "data-feature-line": "" }), ...markers);
+  host.append(axis, el("p", "fund-disclosure-note", `历史截止 ${valid.at(-1).date}。缺失报告期断线。`));
+  return host;
 }
 
 function reportDetail(report, isStock, dimension, search, isConvertible) {
